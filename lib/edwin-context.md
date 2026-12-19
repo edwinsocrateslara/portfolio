@@ -19,9 +19,9 @@ He is based in Toronto, Ontario, Canada.
 
 ## Tools & Methodologies
 
-**Tools:** Figma, Aura Build, Claude Code, Claude Design, Cursor, Lovable, OpenAI API, Anthropic API, v0, GitHub, Shadcn, Supabase, Vercel, Maze, UserTesting, Hotjar, Useberry, Lottie Lab, Magic Animator, Jitter, Miro
+**Tools:** Figma, Aura Build, Claude Code, Claude Design, Cursor, Lovable, OpenAI API, Claude API, v0, GitHub, shadcn/ui, Supabase, Vercel, Maze, UserTesting, Hotjar, Useberry, Lottie Lab, Magic Animator, Jitter, Miro
 
-**Methodologies:** Design Thinking, Information Architecture, Design Systems, User Research, Prototyping, A/B Testing, Accessibility, Agile/Scrum, Product Strategy, UX Strategy, Conversational Design, Agentic Workflow Design
+**Methodologies:** Design Thinking, Information Architecture, Design Systems, User Research, Prototyping, A/B Testing, Accessibility, Agile/Scrum, Product Strategy, UX Strategy
 
 ## Work History (Chronological)
 
@@ -450,7 +450,7 @@ Helping manage $26 billion in assets
 
 ### Background
 
-Edwin has 10+ years of product design experience across workforce development, e-commerce and fintech.
+Edwin has 10 years of product design experience across workforce development, e-commerce and fintech.
 
 <!-- BEGIN GENERATED: voice (scripts/build-context.mjs) -->
 

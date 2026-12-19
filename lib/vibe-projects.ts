@@ -129,8 +129,11 @@ export const offRailVibeProjects: Project[] = [
             "I built an internal tool that reads everything customers and staff have said about the product and, once a week, puts 10 things at the top of the list with a written reason attached to each. It exists because feedback was arriving faster than anyone could read it, so decisions about what to build next were being made without most of it.",
           // Same FutureFit engagement as the seven, and the same deliberate
           // divergence from lib/sources/resume.txt. That row now reads
-          // "Designer & AI Builder" — it is positioning, on the document whose
-          // job is positioning. This field is a record of what he was hired
+          // "Product Builder" — it is positioning, on the document whose
+          // job is positioning. (It read "Designer & AI Builder" here until
+          // 19 December: left on purpose when c1514a9 changed the row on 25
+          // November, and reversed by Edwin — see the note at `role` in
+          // lib/projects.ts.) This field is a record of what he was hired
           // as, and it renders in a sampler beside seven entries that all
           // carry real titles. The reasoning is written out once, at `role` in
           // lib/projects.ts; this is the same call, taken the same way.

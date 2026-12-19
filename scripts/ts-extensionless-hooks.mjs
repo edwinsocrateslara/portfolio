@@ -1,5 +1,7 @@
-// The resolve hook itself. Runs on the loader thread; see ts-extensionless.mjs
-// for why it exists.
+// The resolve hook for the register() FALLBACK only — Node older than 22.15,
+// which has no registerHooks. Runs on the loader thread; see
+// ts-extensionless.mjs for why it exists and for the synchronous copy that
+// normally runs instead. Keep the two in step.
 export async function resolve(specifier, context, next) {
   try {
     return await next(specifier, context)

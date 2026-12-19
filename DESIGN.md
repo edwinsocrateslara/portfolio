@@ -1366,7 +1366,7 @@ rule describes.
 | role lines — `Senior Product Designer` | résumé | secondary role information |
 | institutions — `CFC Media Lab, Toronto…` | résumé | secondary role information |
 | client groups — `Fintech`, `Viafoura` | résumé | categories |
-| `STACK` / `CADENCE` / `CORPUS` / `OUTPUT` / `SHIPPED` / `BUILT` and their values | vibe reveal | run figures |
+| `STACK` / `CADENCE` / `CORPUS` / `OUTPUT` / `PRODUCTION` / `BUILD` and their values | vibe reveal | run figures |
 | `Tools` / `Experience` / `Education` | résumé | structural labels |
 | band labels — `AI & LLM work`, `Design` | résumé | structural labels |
 | `The challenge` / `My role` / `Key impacts` | reveals | structural labels |
@@ -1547,15 +1547,18 @@ a thumbnail and a mono eyebrow. The standalone route was deleted on 20 August
 Four sizes — 12, 16, 20, 24 — and two rules that produce them. Which rule
 applies depends on one question: is there type beside this mark?
 
-One mark sits off the ramp, with a stated reason: the rail's brand at 40 —
-the size of the thumbnails beside it.
-The rail's brand has been off the ramp before, for a different cause. The
-first was a 32px sparkle, sized to separate it from the 24px typing indicator
-— its reason was a collision, and the record of that ruling is at the typing
-indicator's token in `app/globals.css`. The brand was then the wordmark
-"Edwin" for a day, and is now a filled mark whose 40 comes from its own
-drawing — see [The brand mark: a fill, outside the
-ramp](#the-brand-mark-a-fill-outside-the-ramp).
+One mark sits off the ramp, with a stated reason: the brand mark in the
+header at 32 — the header's 48 less `--space-within` above and below
+(`--brand-mark-size`). It was the rail's brand at 40, the size of the
+thumbnails beside it, from 21 October until it moved into the full-width
+header on 25 November. (This paragraph still said "the rail's brand at 40"
+until 19 December.)
+The brand has been off the ramp before, for a different cause. The
+first was a 32px sparkle in the rail, sized to separate it from the 24px
+typing indicator — its reason was a collision, and the record of that ruling
+is at the typing indicator's token in `app/globals.css`. The brand was then
+the wordmark "Edwin" for a day, and is now a filled mark — see [The brand
+mark: a fill, outside the ramp](#the-brand-mark-a-fill-outside-the-ramp).
 
 ### Beside type → 1.4× the cap height of the visible neighbour
 
@@ -2171,6 +2174,32 @@ rail is `--bureau-rail` (`#292929`). Each is a token named for its job.
     animation is behind `@supports`; unsupported, an animation with `both`
     fill would snap to its end state and remove the gap entirely.
   - Mobile is untouched.
+  - **WHERE "THE LINE" IS, TO THE PIXEL: row 47; the panel starts at row
+    48.** The header is 48 tall and border-box, so its 1px bottom line is
+    drawn INSIDE the 48, on its last row: y=47 (the pixel spanning 47–48).
+    The pane's box, and the visible panel once the gap has scrolled away,
+    start at y=48, the row directly below it, so the two abut with nothing
+    between them. "The pane's box starts at the header's line", above and in
+    `588edcb`'s message, and "they started at the line, 48", below, both use
+    48 for the line; read them as "immediately under the line". The
+    one-pixel difference is that, not a gap. Measured on the live site, 19
+    December, at 1440×900: the line `#242424` at row 47 in both the rail and
+    pane columns, black at 48–55 at rest, the panel's `#131313` from 56 at
+    rest and from 48 at scrollTop 8 and beyond.
+  - **SCROLL POSITION CARRYING BETWEEN DOCUMENTS: CLOSED BY EDWIN, 19
+    DECEMBER.** Left open on 26 November: résumé, About, the case study and
+    the project threads share one scroller (`.pane-scroll` is the same DOM
+    element across all of them), so a position could carry from one to the
+    next. Measured on 19 December in HEADLESS Chrome 159 against the live
+    site at 1440×900, switching by the header links: a position of 40px or
+    less carried over unchanged (0 → 0, 20 → 20, 35 → 35), and any larger one
+    (120, 300, 500, 700, 900) landed at exactly 40, never 0 — the top
+    padding (32 + the 8 gap) scrolled out of view, so the document opened
+    with the gap already gone. The cause was not traced; Next's
+    scroll-into-view on navigation was the guess. **It does not reproduce in
+    Edwin's own browser, and he closed it.** Kept here so that the next
+    person who measures the 40px snap headlessly finds it already recorded
+    and already closed, rather than re-finding it.
 - **(History: the removal, 48489cb.) No gap under the header; content runs
   under the bar.** The first build put the same 8 under the header, ruled as *what
   makes the header its own band rather than a lid* (and `--space-between`
@@ -2235,7 +2264,8 @@ and Case Study active on their own routes and nothing on `/` or a project.
 
 **The fold, re-measured.** The panels start 56 down (header 48 + gap 8), so the
 headline offset subtracts the gap as well as the header (§ the front door).
-While the gap was removed (48489cb) they started at the line, 48, and the gap's
+While the gap was removed (48489cb) they started at 48, directly under the
+line (which is row 47, the header's last; see § The shell), and the gap's
 subtraction went with it; both came back with the gap. Headline 225, input
 373, first chip 439 at 1440×900 in every version, the same as
 before, and the same at 1280×800 (200) and 1440×700 (175). The pane is 8px
@@ -3001,9 +3031,12 @@ new images, which is the claim that matters.*
 ## Known judgment calls (from the handoff bundle)
 
 1. **The old blue accent had no achromatic equivalent** — emphasis moved to
-   value + form. Partly superseded: an accent exists again at `#7fdd3c`, but
-   chosen against the screenshot corpus rather than inherited, and scoped to
-   structural marks. Value + form still carry most of the emphasis.
+   value + form. Partly superseded: an accent exists again, at `#0496ff`
+   since 25 November, scoped to structural marks. It was lime `#7fdd3c`
+   before that, chosen against the screenshot corpus; the blue was taken by
+   judgment over that measurement (§ Accent). Value + form still carry most
+   of the emphasis. (This line said the accent was `#7fdd3c` until 19
+   December, three weeks after it changed.)
 2. **Hero emphasis phrase** — *historical as written.* The handoff's phrase
    was "AI products and workflows": blue, then a thin `border-strong`
    underline, on the reasoning that it should read as emphasis, not a link.

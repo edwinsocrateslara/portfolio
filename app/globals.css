@@ -1210,9 +1210,12 @@ body {
    it. The line stays fixed on the 48's last row; content is cut at the pane
    panel's hard top edge, which is correct and wanted.
 
-   The hairlines retire with this: the rail's right border and the header's
-   bottom border. The black gap separates the regions now, and a gap plus a
-   line would be two devices doing one job.
+   The rail's right border retires with this: the black gap separates the
+   panels now. The header's bottom border does NOT retire, and this comment
+   said it did until 19 December: it is still on .site-header, and DESIGN.md
+   § The shell rules that it stays (Edwin, 25 November) — the line marks the
+   band across the whole viewport, the gap separates the panels from it. Two
+   devices for two jobs, not one job done twice.
 
    Radius is --bureau-radius-card (12), whose table already says "panels".
    No rule bends for it: the flat 2px radius this was once thought to break

@@ -54,8 +54,17 @@ export interface Project {
   // this file.
   //
   // ⚠ THE ROWS, NOT THE SUMMARY, AND ONE ROW DIVERGES ON PURPOSE. resume.txt's
-  // FutureFit row reads "Designer & AI Builder"; this file says "Lead Product
-  // Designer" for that project. Both are true and they answer different
+  // FutureFit row reads "Product Builder"; this file says "Lead Product
+  // Designer" for that project.
+  //
+  // (A REVERSAL, 19 December. This comment quoted the row as "Designer & AI
+  // Builder" after the résumé changed it to "Product Builder" in c1514a9 (25
+  // November), and that was decided, not missed: the commit left this file
+  // and vibe-projects.ts "untouched, comments included", because the
+  // positioning/record split held and the `role` VALUES were unaffected.
+  // Edwin reversed that call: a comment quoting the résumé wrongly is drift
+  // whatever the reason it was left, so the quote now matches the row. The
+  // split itself is unchanged, and so is `role`.) Both are true and they answer different
   // questions. The resume row is POSITIONING — what Edwin does, on the
   // document whose job is positioning. This field is a RECORD of what he was
   // hired as, and it renders in a rail beside six other roles that are all

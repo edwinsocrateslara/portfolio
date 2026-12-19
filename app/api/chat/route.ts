@@ -19,7 +19,7 @@ export const maxDuration = 30
 //     pkill -f 'next dev' && npx next dev -p 3200
 //
 // This is not a bug worth fixing: reading the file per request would re-read
-// ~550 lines on every message to catch an edit that happens a few times a
+// 986 lines (about 64KB) on every message to catch an edit that happens a few times a
 // year. It is just invisible. Adding LinkedIn to § Contact and then asking the
 // chat about it returned the old answer twice, which reads exactly like the
 // edit not having landed rather than like a stale cache.
