@@ -19,11 +19,22 @@
 export const RESTING_LINE = "Ask Mira, an AI guide to Edwin's work, which projects fit your role."
 
 /** DRAFT. Shown after the first click, before anything is sent anywhere.
- *  Facts behind it: Nuance keeps conversation content up to 30 days
- *  (Developer Agreement §5.3); transcripts here are kept 90 days
- *  (lib/avatar/caps.ts transcriptDays); a session is 170 s. */
+ *  Facts behind it, Nuance API Developer Agreement v7 (effective 17 Dec 2026):
+ *  - §1.6/§1.10: "Developer Content" includes an end user's voice, face and
+ *    image captured during the interaction.
+ *  - §5.3: Nuance deletes it within 30 days of the session; its
+ *    sub-processors within 60. Exceptions: (a) longer where law requires;
+ *    (b) up to 2 years if a safety system flags the call; (c) sub-processors'
+ *    own flags, up to 2 years; (d) up to 2 years if WE report the call to
+ *    Nuance; (e) de-identified data from text transcripts, §6.2(c), kept
+ *    indefinitely and not deletable — not used for training, per §6.2(b)(c).
+ *  "Up to 60 days, longer if flagged or the law requires it" covers (a)–(d)
+ *  without overstating. (e) is text with identifiers removed, not voice.
+ *  Earlier draft said "up to 30 days": that is Nuance alone, not its
+ *  sub-processors, and drops the exceptions. Do not restore it.
+ *  Ours: transcripts 90 days (caps.ts transcriptDays); a session is 170 s. */
 export const PRIVACY_NOTICE =
-  "Mira is an AI, not Edwin. When you start, your voice — and your camera, if you turn it on — goes to Nuance Labs, who run her and may keep it for up to 30 days. Edwin keeps a written transcript for 90 days. Calls last up to 3 minutes."
+  "Mira is an AI, not Edwin. When you start, your voice — and your camera, if you turn it on — goes to Nuance Labs, who run her. Their terms let them keep it for up to 60 days, or longer if a call is flagged for safety review or the law requires it. Edwin keeps a written transcript for 90 days. Calls last up to 3 minutes."
 
 /** DRAFT. Nuance requires a crisis line in the app itself (docs /safety).
  *  Shown under the privacy notice and under a live call. */

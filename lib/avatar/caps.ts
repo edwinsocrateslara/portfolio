@@ -302,7 +302,8 @@ export function toPairs(turns: TranscriptTurn[], startedAtMs: number): QA[] {
 /** Fetch the transcripts that are due and keep them. Run by every ended
  *  session and by the daily cron. A transcript not ready yet is retried in an
  *  hour; one still missing after 3 days, or that Nuance does not know, is
- *  dropped — Nuance keeps conversation content for at most 30 days. */
+ *  dropped. 3 days of hourly retries bounds the pending set; it is not a
+ *  claim about how long Nuance keeps anything. */
 export async function sweepTranscripts(store: Store, nuance: NuanceApi, now = Date.now(), limit = 10) {
   let saved = 0
   for (const member of await store.zdue(KEYS.pending, now, limit)) {
