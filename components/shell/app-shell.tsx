@@ -11,6 +11,13 @@ import { ProjectSampler } from "@/components/chat/project-sampler"
 import { Sidebar, type Pane } from "@/components/shell/sidebar"
 import { DocumentLinks } from "@/components/shell/document-links"
 import { BrandMark } from "@/components/ui/brand-mark"
+import dynamic from "next/dynamic"
+
+// THE VOICE PANEL, behind AVATAR_PANEL (lib/avatar/server.ts). Its own chunk,
+// fetched only when the flag rendered it: with the flag off, a visitor
+// downloads none of it. The Nuance SDK is a further import inside it, made
+// only when a call starts.
+const AvatarPanel = dynamic(() => import("@/components/avatar/avatar-panel"), { ssr: false })
 // ── THE THREE DOCUMENTS ARE THEIR ROUTES' OWN CONTENT ──────────────────
 // /case-study/meridian-deck, /resume and /about render their pane on the
 // SERVER, in their own page files, and the shell places that output — its
@@ -146,7 +153,11 @@ function finishedReveal(slug: string): StructuredMessage[] {
 export function AppShell({
   projectIndex,
   children,
+  avatar = false,
 }: {
+  /** AVATAR_PANEL is on: render the voice panel. Decided on the server by
+   *  app/(site)/layout.tsx, so the flag never reaches the client bundle. */
+  avatar?: boolean
   /** The current route's server-rendered content. Documents (/resume,
    *  /about, the deck) render their pane here; "/" renders nothing, because
    *  the conversation is the shell's own. */
@@ -1302,6 +1313,10 @@ export function AppShell({
           </>
         )}
       </main>
+
+      {/* Fixed, bottom right, over every route — outside <main> so the
+          pane's clip-path and scroll do not carry it. */}
+      {avatar && <AvatarPanel projects={projectIndex} onOpenProject={goToProject} />}
     </div>
   )
 }

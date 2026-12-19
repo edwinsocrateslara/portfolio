@@ -2,6 +2,7 @@ import { AppShell } from "@/components/shell/app-shell"
 import { projects } from "@/lib/projects"
 import { offRailVibeProjects, vibeProjects } from "@/lib/vibe-projects"
 import { toProjectIndex } from "@/lib/project-index"
+import { avatarEnabled } from "@/lib/avatar/server"
 
 // THE SHELL LIVES HERE, IN A LAYOUT, so it mounts ONCE per visit.
 //
@@ -38,6 +39,10 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
     // The route's own content goes INTO the shell, which places it in the
     // pane: a document's page renders its pane on the server, and the shell
     // frames it. "/" renders nothing, because the conversation is the shell's.
-    <AppShell projectIndex={index}>{children}</AppShell>
+    // The voice panel renders only with AVATAR_PANEL=on, read here on the
+    // server at build time: the pages are static, so a change takes a deploy.
+    <AppShell projectIndex={index} avatar={avatarEnabled()}>
+      {children}
+    </AppShell>
   )
 }

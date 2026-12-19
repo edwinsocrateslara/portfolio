@@ -1,0 +1,164 @@
+// The one seam between the panel and Nuance. The real conversation comes from
+// @nuancelabs/js-sdk, IMPORTED ON START — never at rest, so a visitor who
+// never clicks downloads none of it. The fake (AVATAR_FAKE=1, never on
+// production) implements the same surface with a script, so every line of
+// the panel runs the same in both.
+import type { ConversationEvent, ToolCall, ToolOutput } from "@nuancelabs/js-sdk"
+
+export type Live = {
+  readonly id: string | null
+  onChange(h: (e: ConversationEvent) => void): () => void
+  onInterfaceEvent(h: (e: Record<string, unknown>) => void): () => void
+  onToolCall(h: (c: ToolCall) => void): () => void
+  sendToolResult(callId: string, output: ToolOutput): Promise<void>
+  sendInterfaceEvent(e: Record<string, unknown>): Promise<void>
+  connect(): Promise<void>
+  disconnect(): Promise<void>
+  attach(video: HTMLVideoElement | null, audio: HTMLAudioElement | null): void
+  setMuted(muted: boolean): Promise<void>
+}
+
+export type LiveOptions = {
+  token: string
+  maxSessionSeconds: number
+  cameraEnabled: boolean
+}
+
+export async function createLive(opts: LiveOptions, fake: boolean): Promise<Live> {
+  if (fake) return createFake()
+  const { createNuanceConversation } = await import("@nuancelabs/js-sdk")
+  let used = false
+  const conv = createNuanceConversation({
+    // A token starts one conversation. The SDK asks again only to reconnect a
+    // new conversation, which this panel never does: a second ask fails.
+    token: async () => {
+      if (used) throw new Error("token already used")
+      used = true
+      return opts.token
+    },
+    maxSessionSeconds: opts.maxSessionSeconds,
+    mediaDevices: { cameraEnabled: opts.cameraEnabled },
+    // No anonymous id kept in the visitor's localStorage: the server names
+    // the end user (a hash of the address) when it mints the token.
+    visitorId: false,
+  })
+  let video: HTMLVideoElement | null = null
+  let audio: HTMLAudioElement | null = null
+  const attachNow = () => {
+    try {
+      if (video) conv.avatar.videoTrack?.attach(video)
+      if (audio) conv.avatar.audioTrack?.attach(audio)
+    } catch {
+      // Not connected yet; tracks-changed tries again.
+    }
+  }
+  conv.onChange((e) => {
+    if (e.type === "tracks-changed") attachNow()
+  })
+  return {
+    get id() {
+      return conv.id
+    },
+    onChange: (h) => conv.onChange(h),
+    onInterfaceEvent: (h) => conv.onInterfaceEvent(h),
+    onToolCall: (h) => conv.onToolCall(h),
+    sendToolResult: (id, out) => conv.sendToolResult(id, out),
+    sendInterfaceEvent: (e) => conv.sendInterfaceEvent(e),
+    connect: () => conv.connect(),
+    disconnect: () => conv.disconnect(),
+    attach(v, a) {
+      video = v
+      audio = a
+      attachNow()
+    },
+    setMuted: (m) => (m ? conv.user.muteAudio() : conv.user.unmuteAudio()),
+  }
+}
+
+/** A scripted call: she greets, looks up the projects list (a REAL
+ *  read_section round trip through the server), recommends one project with
+ *  show_link, and hangs up. About 20 seconds. */
+function createFake(): Live {
+  const change = new Set<(e: ConversationEvent) => void>()
+  const iface = new Set<(e: Record<string, unknown>) => void>()
+  const tools = new Set<(c: ToolCall) => void>()
+  const waiting = new Map<string, (out: ToolOutput) => void>()
+  const timers: ReturnType<typeof setTimeout>[] = []
+  let ended = false
+  const id = "00000000-0000-4000-8000-000000000000"
+  const emit = (e: ConversationEvent) => change.forEach((h) => h(e))
+  const say = (text: string) => {
+    for (const word of text.split(" ")) iface.forEach((h) => h({ type: "session.output_transcript.delta", delta: `${word} ` }))
+    iface.forEach((h) => h({ type: "session.output_audio.done" }))
+  }
+  const call = (name: string, args: Record<string, unknown>) =>
+    new Promise<ToolOutput>((resolve) => {
+      const callId = `fake-${name}-${waiting.size}`
+      waiting.set(callId, resolve)
+      const c = { callId, name, arguments: args, argumentsJson: JSON.stringify(args), delegationId: "fake" }
+      tools.forEach((h) => h(c as ToolCall))
+    })
+  const later = (ms: number) => new Promise<void>((r) => timers.push(setTimeout(r, ms)))
+  const end = () => {
+    if (ended) return
+    ended = true
+    timers.forEach(clearTimeout)
+    emit({ type: "session-ended", reason: "ended", endReason: "end_call" })
+    emit({ type: "state-changed", state: "disconnected" })
+  }
+
+  return {
+    get id() {
+      return id
+    },
+    onChange(h) {
+      change.add(h)
+      return () => change.delete(h)
+    },
+    onInterfaceEvent(h) {
+      iface.add(h)
+      return () => iface.delete(h)
+    },
+    onToolCall(h) {
+      tools.add(h)
+      return () => tools.delete(h)
+    },
+    async sendToolResult(callId, out) {
+      waiting.get(callId)?.(out)
+      waiting.delete(callId)
+    },
+    async sendInterfaceEvent(e) {
+      if (e.type !== "response.create") return
+      void (async () => {
+        await later(600)
+        say("(Fake call.) Hi, I'm Mira, an AI guide to Edwin's work. What are you hiring for?")
+        await later(2500)
+        say("Let me check his projects.")
+        const list = await call("read_section", { section: "index" })
+        const ok = typeof list === "object" && list !== null && "sections" in list
+        await later(1500)
+        say(ok ? "His Ideas Dashboard is a good place to start: he ranked ideas so 3 votes could outrank 30." : "I couldn't read the document just now.")
+        await call("show_link", { target: "futurefit-ideas-dashboard" })
+        await later(1200)
+        await call("show_link", { target: "resume" })
+        say("His resume has the rest. Thanks for stopping by.")
+        await later(4000)
+        end()
+      })()
+    },
+    async connect() {
+      emit({ type: "state-changed", state: "connecting" })
+      emit({ type: "session-created", id })
+      await later(700)
+      emit({ type: "state-changed", state: "connected" })
+      emit({ type: "avatar-ready" })
+      emit({ type: "avatar-presented" })
+      iface.forEach((h) => h({ type: "session.started" }))
+    },
+    async disconnect() {
+      end()
+    },
+    attach() {},
+    async setMuted() {},
+  }
+}

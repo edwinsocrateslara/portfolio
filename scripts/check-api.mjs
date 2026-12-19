@@ -294,6 +294,186 @@ await (async () => {
   }
 })()
 
+// ══ THE VOICE AVATAR'S CAPS (lib/avatar/caps.ts) ═════════════════════════
+//
+// The chat's ceiling is the Anthropic console cap. The avatar has none like
+// it: Nuance offers no account spend cap, and the balance is shared with the
+// journal. So the caps in caps.ts ARE the ceiling, and each one below is
+// seen to FIRE — against a memory store and a fake Nuance that count what
+// was minted — not merely seen to exist. An edited-away cap fails here.
+{
+  const { admit, availability, usageAllows, sweepOverlong, recordStarted, toPairs, AVATAR_CAPS: CAPS, KEYS } =
+    await import("../lib/avatar/caps.ts")
+  const { memoryStore } = await import("../lib/avatar/store.ts")
+  const { NuanceError } = await import("../lib/avatar/nuance.ts")
+
+  const DAY = Date.parse("2026-12-19T15:00:00Z")
+  const rich = () => ({ active_sessions: 0, limits: { concurrent_sessions: 4, hourly_conversations: 100 }, billing: { available: 10_000_000, per_hour: 6_000_000 } })
+  function fakeNuance(over = {}) {
+    const n = {
+      mints: [], ended: [], usageCalls: 0,
+      usage: async () => { n.usageCalls++; return over.usage ? over.usage() : rich() },
+      mint: async (endUser) => { if (over.mint) return over.mint(endUser); n.mints.push(endUser); return { token: `st_${n.mints.length}` } },
+      active: async () => over.active ?? [],
+      end: async (id) => { n.ended.push(id); return true },
+      transcript: async () => null,
+    }
+    return n
+  }
+  const setup = (over) => {
+    const m = memoryStore(() => DAY)
+    return { m, store: m.store, nuance: fakeNuance(over) }
+  }
+  const go = (s, key = "aaaa", extra = {}) =>
+    admit({ enabled: true, store: s.store, nuance: s.nuance, clientKey: key, now: DAY, newTicket: () => crypto.randomUUID(), ...extra })
+  const budgetOf = async (s) => Number((await s.store.get(KEYS.budget("2026-12-19"))) ?? 0)
+  const ipOf = async (s, key = "aaaa") => Number((await s.store.get(KEYS.ip("2026-12-19", key))) ?? 0)
+  const expect = (name, cond, detail = "") => { ran++; if (!cond) problems.push(`avatar ${name}${detail ? ` — ${detail}` : ""}`) }
+
+  // ── The caps are numbers someone chose, inside bounds someone argued ──
+  expect("session length is 60–300 s", CAPS.sessionSeconds >= 60 && CAPS.sessionSeconds <= 300, `${CAPS.sessionSeconds}`)
+  expect("per-IP limit is 1–5 a day", CAPS.perIpPerDay >= 1 && CAPS.perIpPerDay <= 5, `${CAPS.perIpPerDay}`)
+  expect("daily budget is one session to 60 minutes", CAPS.dailyBudgetSeconds >= CAPS.sessionSeconds && CAPS.dailyBudgetSeconds <= 3600, `${CAPS.dailyBudgetSeconds}`)
+  expect("a reserve of at least $1 is kept", CAPS.reserveMicroUsd >= 1_000_000, `${CAPS.reserveMicroUsd}`)
+  expect("at least one slot is kept free", CAPS.keepFreeSessions >= 1)
+  expect("the overlong bound sits above the journal's 590 s and under 15 min", CAPS.overlongSeconds > 590 && CAPS.overlongSeconds <= 900, `${CAPS.overlongSeconds}`)
+
+  // ── Off is off ──
+  {
+    const s = setup()
+    const r = await admit({ enabled: false, store: s.store, nuance: s.nuance, clientKey: "aaaa", now: DAY })
+    expect("flag off answers 404", !r.ok && r.status === 404 && s.nuance.mints.length === 0)
+  }
+
+  // ── The ordinary click works, and is charged ──
+  {
+    const s = setup()
+    const r = await go(s)
+    expect("an ordinary click mints", r.ok && r.token === "st_1", JSON.stringify(r))
+    expect("the session length handed to the page is the cap", r.ok && r.maxSessionSeconds === CAPS.sessionSeconds)
+    expect("the budget is charged the full session at mint", (await budgetOf(s)) === CAPS.sessionSeconds, `${await budgetOf(s)}`)
+    expect("the end user is the hashed key, never an address", s.nuance.mints[0] === "web-aaaa", s.nuance.mints[0])
+    expect("a ticket is issued and stored", r.ok && (await s.store.get(KEYS.ticket(r.ticket))) !== null)
+  }
+
+  // ── 2. Per IP ──
+  {
+    const s = setup()
+    for (let i = 0; i < CAPS.perIpPerDay; i++) await go(s)
+    const before = await budgetOf(s)
+    const r = await go(s)
+    expect("per-IP: one more than the limit is refused 429", !r.ok && r.status === 429 && r.reason === "ip-limit", JSON.stringify(r))
+    expect("per-IP: the refusal minted nothing", s.nuance.mints.length === CAPS.perIpPerDay)
+    expect("per-IP: the refusal charged no budget", (await budgetOf(s)) === before)
+    expect("per-IP: another visitor is unaffected", (await go(s, "bbbb")).ok)
+    const tomorrow = await admit({ enabled: true, store: s.store, nuance: s.nuance, clientKey: "aaaa", now: DAY + 86_400_000 })
+    expect("per-IP: the next UTC day starts over", tomorrow.ok, JSON.stringify(tomorrow))
+  }
+
+  // ── 3. The daily budget ──
+  {
+    const s = setup()
+    const most = Math.floor(CAPS.dailyBudgetSeconds / CAPS.sessionSeconds)
+    let minted = 0, refusal = null
+    for (let i = 0; i < most + 5; i++) {
+      const r = await go(s, `k${i}`)
+      if (r.ok) minted++
+      else { refusal = r; break }
+    }
+    expect("budget: exactly floor(budget / session) sessions a day", minted === most, `${minted} of ${most}`)
+    expect("budget: the next is refused 429", refusal && refusal.status === 429 && refusal.reason === "budget", JSON.stringify(refusal))
+    expect("budget: the refused click was not counted against its visitor", (await ipOf(s, `k${most}`)) === 0)
+    expect("budget: the charge never exceeds the budget", (await budgetOf(s)) <= CAPS.dailyBudgetSeconds, `${await budgetOf(s)}`)
+    expect("budget: the panel is hidden once it is spent", !(await availability({ enabled: true, store: s.store, nuance: s.nuance, now: DAY })))
+  }
+
+  // ── 4. Nuance's balance and slots, read before the mint ──
+  {
+    const cost = Math.ceil((6_000_000 * CAPS.sessionSeconds) / 3600)
+    const low = setup({ usage: () => ({ ...rich(), billing: { available: CAPS.reserveMicroUsd + cost - 1, per_hour: 6_000_000 } }) })
+    const r = await go(low)
+    expect("balance: under reserve + one session is refused", !r.ok && r.reason === "low-balance" && low.nuance.mints.length === 0, JSON.stringify(r))
+    expect("balance: the refusal is rolled back", (await budgetOf(low)) === 0 && (await ipOf(low)) === 0)
+    const enough = setup({ usage: () => ({ ...rich(), billing: { available: CAPS.reserveMicroUsd + cost, per_hour: 6_000_000 } }) })
+    expect("balance: exactly reserve + one session is allowed", (await go(enough)).ok)
+    const none = setup({ usage: () => ({ ...rich(), billing: null }) })
+    expect("balance: no billing at all is refused", !(await go(none)).ok)
+    const busy = setup({ usage: () => ({ ...rich(), active_sessions: 4 - CAPS.keepFreeSessions }) })
+    const b = await go(busy)
+    expect("slots: the last free slot is kept for the journal", !b.ok && b.reason === "busy" && busy.nuance.mints.length === 0, JSON.stringify(b))
+    expect("slots: one under is allowed", usageAllows({ ...rich(), active_sessions: 4 - CAPS.keepFreeSessions - 1 }) === "ok")
+    const down = setup({ usage: () => { throw new Error("network") } })
+    const d = await go(down)
+    expect("usage unreadable: refused, not assumed fine", !d.ok && d.reason === "nuance-down" && (await budgetOf(down)) === 0)
+  }
+
+  // ── The store fails closed ──
+  {
+    const s = setup()
+    s.m.state.down = true
+    const r = await go(s)
+    expect("store down: refused", !r.ok && r.reason === "store-down" && s.nuance.mints.length === 0, JSON.stringify(r))
+    const none = await admit({ enabled: true, store: null, nuance: fakeNuance(), clientKey: "aaaa", now: DAY })
+    expect("store not configured: refused", !none.ok && none.reason === "store-down")
+    expect("store down: panel hidden", !(await availability({ enabled: true, store: s.store, nuance: s.nuance, now: DAY })))
+  }
+
+  // ── Mint refusals: a retired persona hides it for everyone ──
+  {
+    const s = setup({ mint: () => { throw new NuanceError(400, "persona_unavailable", "retired") } })
+    const r = await go(s)
+    expect("retired persona: refused", !r.ok && r.reason === "disabled", JSON.stringify(r))
+    expect("retired persona: rolled back", (await budgetOf(s)) === 0 && (await ipOf(s)) === 0)
+    const calls = s.nuance.usageCalls
+    const again = await go(s, "cccc")
+    expect("retired persona: later clicks stop before Nuance", !again.ok && again.reason === "disabled" && s.nuance.usageCalls === calls)
+    expect("retired persona: panel hidden", !(await availability({ enabled: true, store: s.store, nuance: s.nuance, now: DAY })))
+    const spent = setup({ mint: () => { throw new NuanceError(429, "credits_spent", "x") } })
+    const c = await go(spent)
+    expect("credits_spent at mint: refused, not disabled", !c.ok && c.reason === "low-balance" && (await spent.store.get(KEYS.disabled)) === null)
+  }
+
+  // ── The overlong sweep: the bound on a client that asks for more ──
+  {
+    const n = fakeNuance({ active: [
+      { id: "old", status: "connected", started_at: new Date(DAY - (CAPS.overlongSeconds + 5) * 1000).toISOString() },
+      { id: "journal", status: "connected", started_at: new Date(DAY - 590 * 1000).toISOString() },
+      { id: "starting", status: "queued", started_at: null },
+    ] })
+    await sweepOverlong(n, DAY)
+    expect("overlong: past the bound is ended, a 590 s journal call is not", n.ended.join() === "old", n.ended.join())
+  }
+
+  // ── Transcripts bind to this site's tickets only ──
+  {
+    const s = setup()
+    const r = await go(s)
+    const id = "11111111-2222-4333-8444-555555555555"
+    expect("started: a ticket binds its conversation", await recordStarted(s.store, r.ticket, id, DAY))
+    expect("started: a second id for the same ticket is refused", !(await recordStarted(s.store, r.ticket, "11111111-2222-4333-8444-666666666666", DAY)))
+    expect("started: an id with no ticket is refused", !(await recordStarted(s.store, crypto.randomUUID(), id, DAY)))
+    const pairs = toPairs([
+      { role: "assistant", content: "Hi, I'm Mira.", start: 0, end: 1 },
+      { role: "user", content: "What did he build", start: 2, end: 3 },
+      { role: "user", content: "at FutureFit?", start: 3, end: 4 },
+      { role: "assistant", content: "An ideas dashboard.", start: 5, end: 6 },
+    ], DAY)
+    expect("transcript: question, answer, timestamp", pairs.length === 2 && pairs[1].question === "What did he build at FutureFit?" && pairs[1].answer === "An ideas dashboard." && pairs[1].at === new Date(DAY + 2000).toISOString(), JSON.stringify(pairs))
+  }
+
+  // ── The wiring: the route uses admit, and the cap reaches Nuance ──
+  {
+    const route = readFileSync("app/api/avatar/session/route.ts", "utf8")
+    expect("route: the session route answers through admit()", /await admit\(\{[\s\S]*clientKey: key/.test(route))
+    expect("route: fake mode is refused on Vercel production", /VERCEL_ENV !== "production"/.test(readFileSync("lib/avatar/server.ts", "utf8")))
+    const panel = readFileSync("components/avatar/avatar-panel.tsx", "utf8")
+    const live = readFileSync("components/avatar/live.ts", "utf8")
+    expect("page: the session length comes from the server's answer", /maxSessionSeconds: minted\.maxSessionSeconds/.test(panel))
+    expect("page: and is passed to the SDK", /createNuanceConversation\(\{[\s\S]*maxSessionSeconds: opts\.maxSessionSeconds/.test(live))
+    expect("page: the SDK loads only on start, never at rest", /await import\("@nuancelabs\/js-sdk"\)/.test(live) && !/^import [^t].*@nuancelabs\/js-sdk/m.test(live + panel))
+  }
+}
+
 if (problems.length) {
   console.error(`\ncheck:api — ${problems.length} problem(s)\n`)
   for (const p of problems) console.error(`  x ${p}`)
@@ -305,5 +485,5 @@ if (problems.length) {
 }
 console.log(
   `check:api — PASS, ${ran} cases: roles, non-text parts, shape, size caps, rebuild, ` +
-  `body reader, rate limiter, client key, model pinning`
+  `body reader, rate limiter, client key, model pinning; avatar caps: session, per-IP, daily budget, balance, slots, store, retired persona, overlong sweep, tickets, wiring`
 )

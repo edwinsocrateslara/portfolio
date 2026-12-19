@@ -1,0 +1,330 @@
+// Admission control for the voice avatar: what has to be true before a
+// stranger's click is allowed to spend money.
+//
+// ── WHY THIS IS NOT LIKE THE CHAT ─────────────────────────────────────────
+// The chat's ceiling is the Anthropic console spend cap (lib/chat-request.ts
+// says so). Nuance has no such thing: no account-level spend cap, only a
+// monthly limit on auto top-up. The balance is shared with the nuance-pilot
+// journal, one account, one $10 of credit. So THESE CAPS ARE THE CEILING,
+// and they are built to fail closed:
+//
+//   1. PER SESSION — the conversation's length, in seconds.
+//   2. PER IP, PER DAY — so one visitor cannot spend the day.
+//   3. A DAILY MINUTE BUDGET, in the shared store — so everyone together
+//      cannot spend more than the day's share. Charged at the FULL session
+//      length when the token is minted, never refunded: pessimistic on
+//      purpose, so a session that runs to its cap was already paid for.
+//   4. A PRE-MINT /usage CHECK — Nuance's own balance, less a reserve the
+//      journal keeps, must cover one more session; and the 4 concurrent slots
+//      must leave one free for the journal.
+//
+// Any store or Nuance error refuses. Every refusal rolls back what the
+// earlier steps counted, so a refused visitor is not charged a session.
+//
+// ── WHAT A MODIFIED CLIENT CAN STILL DO, said plainly ─────────────────────
+// Nuance takes `max_session_seconds` from the BROWSER when it creates the
+// conversation, not from the token. A visitor who mints a token here and
+// starts it with their own client can ask for Nuance's maximum, 60 minutes
+// ($6). sweepOverlong() closes most of that: every mint, status read and cron
+// run ends any of the organization's conversations older than OVERLONG — set
+// above the journal's 590 s cap so it never cuts the journal off. Between
+// sweeps a session can overrun. The hard bound is the balance itself: keep
+// auto top-up OFF, and the most this can ever cost is what is on the account.
+//
+// Imported by scripts/check-api.mjs under type-stripping: relative imports,
+// no enums, no parameter properties.
+import type { NuanceApi, TranscriptTurn } from "./nuance"
+import { NuanceError, UUID } from "./nuance"
+import type { Store } from "./store"
+
+export const AVATAR_CAPS = {
+  /** 1. One conversation: 170 s, just under 3 minutes. Nuance cues her to
+   *  wrap up about 30 s before the end, natively. Under a minute boundary in
+   *  case billing is per started minute (the pilot measured that on beta
+   *  credits; the docs now say per second). About $0.28 at $6 an hour. */
+  sessionSeconds: 170,
+  /** 2. Sessions one IP may start in a UTC day. */
+  perIpPerDay: 2,
+  /** 3. Session-seconds the whole site may mint in a UTC day: 20 minutes,
+   *  7 full sessions, at most $2 a day at $6 an hour. */
+  dailyBudgetSeconds: 20 * 60,
+  /** 4a. Balance kept for the journal, in millionths of a dollar: $2. A mint
+   *  needs this PLUS one session's cost available. */
+  reserveMicroUsd: 2_000_000,
+  /** 4b. Concurrent slots left free for the journal. */
+  keepFreeSessions: 1,
+  /** Any conversation older than this is ended by sweepOverlong(). Above the
+   *  journal's 590 s cap so the journal is never cut off. */
+  overlongSeconds: 660,
+  /** A minted session's ticket: how long the page has to report its id. */
+  ticketSeconds: 15 * 60,
+  /** How long a transcript is kept. */
+  transcriptDays: 90,
+  /** A retired persona, a refused review or a paused organization hides the
+   *  panel for everyone for this long, then the next mint tries again. */
+  disabledSeconds: 24 * 60 * 60,
+} as const
+
+export type Refusal =
+  | "off"
+  | "store-down"
+  | "disabled"
+  | "ip-limit"
+  | "budget"
+  | "nuance-down"
+  | "low-balance"
+  | "busy"
+
+export type Admission =
+  | { ok: true; token: string; ticket: string; maxSessionSeconds: number }
+  | { ok: false; status: number; reason: Refusal }
+
+export type Deps = {
+  enabled: boolean
+  store: Store | null
+  nuance: NuanceApi | null
+  /** Hashed client address (lib/chat-request.ts clientKey). Never the address. */
+  clientKey: string
+  now?: number
+  caps?: typeof AVATAR_CAPS
+  newTicket?: () => string
+}
+
+const day = (now: number) => new Date(now).toISOString().slice(0, 10)
+export const KEYS = {
+  disabled: "avatar:disabled",
+  ip: (d: string, k: string) => `avatar:ip:${d}:${k}`,
+  budget: (d: string) => `avatar:budget:${d}`,
+  ticket: (t: string) => `avatar:ticket:${t}`,
+  usageOk: "avatar:usage-ok",
+  pending: "avatar:pending",
+  transcript: (id: string) => `avatar:transcript:${id}`,
+  index: "avatar:transcripts",
+}
+
+const DISABLING = new Set([
+  // The persona is gone (Sam and Sonia went this way).
+  "persona_unavailable",
+  "unknown_persona",
+  "reserved_persona",
+  "persona_not_served",
+  // The prompt cannot start: a refused review, or today's reviews used up.
+  "app_review_refused",
+  "app_review_held",
+  "instructions_refused",
+  // The organization cannot start anything.
+  "organization_paused",
+  "organization_suspended",
+])
+
+/** Does the balance and the slot count allow one more session? */
+export function usageAllows(
+  u: { active_sessions: number; limits: { concurrent_sessions: number }; billing: { available: number; per_hour: number } | null },
+  caps: typeof AVATAR_CAPS = AVATAR_CAPS
+): "ok" | "low-balance" | "busy" {
+  if (!u.billing) return "low-balance"
+  const cost = Math.ceil((u.billing.per_hour * caps.sessionSeconds) / 3600)
+  if (u.billing.available < caps.reserveMicroUsd + cost) return "low-balance"
+  if (u.active_sessions >= u.limits.concurrent_sessions - caps.keepFreeSessions) return "busy"
+  return "ok"
+}
+
+/** Mint one session, or say why not. */
+export async function admit(deps: Deps): Promise<Admission> {
+  const caps = deps.caps ?? AVATAR_CAPS
+  const now = deps.now ?? Date.now()
+  if (!deps.enabled) return { ok: false, status: 404, reason: "off" }
+  const { store, nuance } = deps
+  if (!store) return { ok: false, status: 503, reason: "store-down" }
+  if (!nuance) return { ok: false, status: 503, reason: "nuance-down" }
+
+  const d = day(now)
+  const ipKey = KEYS.ip(d, deps.clientKey)
+  const budgetKey = KEYS.budget(d)
+  const undo: (() => Promise<unknown>)[] = []
+  const refuse = async (status: number, reason: Refusal): Promise<Admission> => {
+    for (const u of undo.reverse()) await u().catch(() => {})
+    return { ok: false, status, reason }
+  }
+
+  try {
+    if (await store.get(KEYS.disabled)) return refuse(503, "disabled")
+
+    // 2. Per IP. Counted first and rolled back on any later refusal.
+    const mine = await store.incrBy(ipKey, 1, 2 * 86_400)
+    undo.push(() => store.incrBy(ipKey, -1, 2 * 86_400))
+    if (mine > caps.perIpPerDay) return refuse(429, "ip-limit")
+
+    // 3. The day's budget, charged at the full session length.
+    const spent = await store.incrBy(budgetKey, caps.sessionSeconds, 2 * 86_400)
+    undo.push(() => store.incrBy(budgetKey, -caps.sessionSeconds, 2 * 86_400))
+    if (spent > caps.dailyBudgetSeconds) return refuse(429, "budget")
+  } catch {
+    return refuse(503, "store-down")
+  }
+
+  // Best effort, never a reason to refuse: end anything running too long.
+  await sweepOverlong(nuance, now, caps).catch(() => {})
+
+  // 4. Nuance's own numbers, read right before the mint.
+  try {
+    const verdict = usageAllows(await nuance.usage(), caps)
+    if (verdict !== "ok") return refuse(503, verdict)
+  } catch {
+    return refuse(503, "nuance-down")
+  }
+
+  let token: string
+  try {
+    // end_user_id: the hashed address, so Nuance's per-user pause after
+    // policy endings lands on that visitor and not on the whole site.
+    token = (await nuance.mint(`web-${deps.clientKey}`)).token
+  } catch (e) {
+    const code = e instanceof NuanceError ? e.code : null
+    if (code && DISABLING.has(code)) {
+      await store.set(KEYS.disabled, code, caps.disabledSeconds).catch(() => {})
+      return refuse(503, "disabled")
+    }
+    if (code === "credits_spent") return refuse(503, "low-balance")
+    if (code === "start_limit" || code === "concurrency_limit") return refuse(503, "busy")
+    return refuse(503, "nuance-down")
+  }
+
+  const ticket = (deps.newTicket ?? (() => crypto.randomUUID()))()
+  try {
+    await store.set(KEYS.ticket(ticket), JSON.stringify({ at: now }), caps.ticketSeconds)
+  } catch {
+    // The token is minted but unbound: the session can run, its transcript
+    // cannot be recorded. Refusing would waste the mint; the budget already
+    // counted it. So it proceeds.
+  }
+  return { ok: true, token, ticket, maxSessionSeconds: caps.sessionSeconds }
+}
+
+/** Whether to show the panel at all. No IP check — that is per click — and
+ *  Nuance's numbers are cached for a minute in the store, so page views do
+ *  not become /usage calls. */
+export async function availability(deps: Omit<Deps, "clientKey">): Promise<boolean> {
+  const caps = deps.caps ?? AVATAR_CAPS
+  const now = deps.now ?? Date.now()
+  if (!deps.enabled || !deps.store || !deps.nuance) return false
+  try {
+    if (await deps.store.get(KEYS.disabled)) return false
+    const spent = Number((await deps.store.get(KEYS.budget(day(now)))) ?? 0)
+    if (spent + caps.sessionSeconds > caps.dailyBudgetSeconds) return false
+    const cached = await deps.store.get(KEYS.usageOk)
+    if (cached !== null) return cached === "1"
+    await sweepOverlong(deps.nuance, now, caps).catch(() => {})
+    const ok = usageAllows(await deps.nuance.usage(), caps) === "ok"
+    await deps.store.set(KEYS.usageOk, ok ? "1" : "0", 60)
+    return ok
+  } catch {
+    return false
+  }
+}
+
+/** End every conversation of the organization that has run past
+ *  OVERLONG. The bound on a client that asked Nuance for more than the cap. */
+export async function sweepOverlong(nuance: NuanceApi, now: number, caps: typeof AVATAR_CAPS = AVATAR_CAPS) {
+  for (const c of await nuance.active()) {
+    if (!c.started_at) continue
+    if (now - Date.parse(c.started_at) > caps.overlongSeconds * 1000) await nuance.end(c.id)
+  }
+}
+
+type Ticket = { at: number; id?: string }
+
+async function readTicket(store: Store, ticket: unknown): Promise<Ticket | null> {
+  if (typeof ticket !== "string" || !UUID.test(ticket)) return null
+  const raw = await store.get(KEYS.ticket(ticket))
+  return raw ? (JSON.parse(raw) as Ticket) : null
+}
+
+/** The page reports its conversation id. Bound to the ticket, once: so only
+ *  a conversation THIS site minted is ever recorded — never the journal's. */
+export async function recordStarted(store: Store, ticket: unknown, id: unknown, now = Date.now()): Promise<boolean> {
+  if (typeof id !== "string" || !UUID.test(id)) return false
+  const t = await readTicket(store, ticket)
+  if (!t || (t.id && t.id !== id)) return false
+  if (!t.id) {
+    await store.set(KEYS.ticket(ticket as string), JSON.stringify({ ...t, id }), AVATAR_CAPS.ticketSeconds)
+    // Due for its transcript a few minutes on: after the longest session.
+    await store.zadd(KEYS.pending, now + (AVATAR_CAPS.sessionSeconds + 60) * 1000, `${id}|${now}`)
+  }
+  return true
+}
+
+/** The page ended its conversation (or is closing). Ends it on Nuance's side
+ *  too, and makes its transcript due now. */
+export async function recordEnded(store: Store, nuance: NuanceApi, ticket: unknown, id: unknown, now = Date.now()): Promise<boolean> {
+  const t = await readTicket(store, ticket)
+  if (!t || !t.id || t.id !== id) return false
+  await nuance.end(t.id).catch(() => false)
+  await store.del(KEYS.ticket(ticket as string))
+  // Re-scored to now: due at the next sweep.
+  await store.zadd(KEYS.pending, now, `${t.id}|${t.at}`)
+  return true
+}
+
+export type QA = { question: string; answer: string; at: string }
+
+/** A transcript as question, answer and timestamp. Consecutive turns by the
+ *  same speaker are joined; her opening (before anyone asked) is an answer
+ *  to an empty question, so nothing she said is lost. */
+export function toPairs(turns: TranscriptTurn[], startedAtMs: number): QA[] {
+  const pairs: QA[] = []
+  let q: { text: string; start: number } | null = null
+  let a = ""
+  const flush = () => {
+    if (!q && !a) return
+    pairs.push({
+      question: q?.text ?? "",
+      answer: a.trim(),
+      at: new Date(startedAtMs + Math.round((q?.start ?? 0) * 1000)).toISOString(),
+    })
+    q = null
+    a = ""
+  }
+  for (const t of [...turns].sort((x, y) => x.start - y.start)) {
+    const text = String(t.content ?? "").trim()
+    if (!text) continue
+    if (t.role === "user") {
+      if (a) flush()
+      q = q ? { text: `${q.text} ${text}`, start: q.start } : { text, start: t.start }
+    } else {
+      a = a ? `${a} ${text}` : text
+    }
+  }
+  flush()
+  return pairs
+}
+
+/** Fetch the transcripts that are due and keep them. Run by every ended
+ *  session and by the daily cron. A transcript not ready yet is retried in an
+ *  hour; one still missing after 3 days, or that Nuance does not know, is
+ *  dropped — Nuance keeps conversation content for at most 30 days. */
+export async function sweepTranscripts(store: Store, nuance: NuanceApi, now = Date.now(), limit = 10) {
+  let saved = 0
+  for (const member of await store.zdue(KEYS.pending, now, limit)) {
+    const [id, at] = member.split("|")
+    const startedAt = Number(at)
+    let tr: { turns: TranscriptTurn[] } | null
+    try {
+      tr = await nuance.transcript(id)
+    } catch (e) {
+      if (e instanceof NuanceError && e.status === 404) await store.zrem(KEYS.pending, member)
+      continue
+    }
+    if (!tr) {
+      await store.zrem(KEYS.pending, member)
+      if (now - startedAt < 3 * 86_400_000) await store.zadd(KEYS.pending, now + 3_600_000, member)
+      continue
+    }
+    const record = { id, startedAt: new Date(startedAt).toISOString(), pairs: toPairs(tr.turns, startedAt) }
+    await store.set(KEYS.transcript(id), JSON.stringify(record), AVATAR_CAPS.transcriptDays * 86_400)
+    await store.zadd(KEYS.index, startedAt, id)
+    await store.zrem(KEYS.pending, member)
+    saved++
+  }
+  return saved
+}

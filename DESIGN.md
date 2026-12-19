@@ -390,6 +390,12 @@ region it stops being a signal and becomes a theme. So: not a surface, not a
 large painted area, not a gradient — **with exactly one documented exception,
 which is currently switched off.**
 
+**Behind a flag, not on this list:** the voice panel (`AVATAR_PANEL`, off;
+`components/avatar/avatar-panel.tsx`, styles at the end of `globals.css`)
+paints the accent in one place — its controls' `:focus-visible` outline, 2px,
+an allowed use. Its primary control is marked by text and border contrast, not
+the accent. When the flag goes on, that outline joins the table below.
+
 **Every place the accent paints today**, measured on the rendered pages across
 all six surfaces rather than read from source:
 

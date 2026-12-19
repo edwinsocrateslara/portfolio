@@ -169,7 +169,7 @@ await send("Emulation.setDeviceMetricsOverride", {
  * fraction of the time while still landing inside glyph stems at this
  * viewport.
  */
-async function inkOf(rect, bg) {
+async function inkOf(rect, bg, hole = null) {
   // Captured through CDP rather than drawn in the page: html2canvas-style
   // approaches re-render from the DOM, which would reintroduce exactly the
   // blind spot this check exists to avoid. This is the compositor's output.
@@ -193,6 +193,12 @@ async function inkOf(rect, bg) {
   // the panel no longer decides what counts as content.
   for (let y = 0; y < bitmap.height; y += 4) {
     for (let x = 0; x < bitmap.width; x += 4) {
+      // THE VOICE PANEL'S BOX IS NOT THE PANE'S CONTENT. It floats over every
+      // route (components/avatar/avatar-panel.tsx), and at rest it is about
+      // 4% of what this samples on /resume — over the 3% floor on its own, so
+      // a BLANK résumé would pass with the panel on top of it. Its box is left
+      // out of the count entirely: neither ink nor ground.
+      if (hole && x >= hole.x && x < hole.x + hole.width && y >= hole.y && y < hole.y + hole.height) continue
       seen++
       const d =
         Math.abs(bitmap.get(x, y, 0) - bg[0]) +
@@ -291,7 +297,13 @@ for (const c of CASES) {
     const r = Math.ceil(Math.max(...[cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomLeftRadius, cs.borderBottomRightRadius].map((v) => parseFloat(v) || 0)))
     const b = el.getBoundingClientRect()
     const x = Math.round(b.x) + r, y = Math.round(b.y) + r
-    return { ground, groundCss: cs.backgroundColor, x, y,
+    // The voice panel, if it is showing: its box in the clip's own
+    // coordinates, rounded outward so its border and shadow edge go with it.
+    const p = document.querySelector("[data-avatar-panel]")?.getBoundingClientRect()
+    const hole = p && p.width > 0
+      ? { x: Math.floor(p.x) - x - 4, y: Math.floor(p.y) - y - 4, width: Math.ceil(p.width) + 8, height: Math.ceil(p.height) + 8 }
+      : null
+    return { ground, groundCss: cs.backgroundColor, x, y, hole,
              width: Math.round(Math.min(b.width, innerWidth - b.x)) - 2 * r,
              height: Math.round(Math.min(b.height, innerHeight - b.y)) - 2 * r }
   })()`)
@@ -304,9 +316,16 @@ for (const c of CASES) {
     continue
   }
 
-  const { ground, groundCss, ...clip } = rect
-  const ink = await inkOf(clip, ground)
-  rows.push({ name: c.name, ink, floor: c.minInk })
+  const { ground, groundCss, hole, ...clip } = rect
+  // A panel big enough to hide a fifth of the pane leaves too little to judge
+  // by: that is a failure to measure, not a pass.
+  const holeShare = hole ? (Math.max(0, Math.min(hole.width, clip.width - hole.x)) * Math.max(0, Math.min(hole.height, clip.height - hole.y))) / (clip.width * clip.height) : 0
+  if (holeShare > 0.2) {
+    problems.push(`${c.name}: the voice panel covers ${(holeShare * 100).toFixed(1)}% of the pane — too much left out to judge`)
+    continue
+  }
+  const ink = await inkOf(clip, ground, hole)
+  rows.push({ name: c.name, ink, floor: c.minInk, excluded: holeShare })
   if (ink < c.minInk) {
     problems.push(
       `${c.name}: ${ink.toFixed(2)}% of the pane is painted, floor is ${c.minInk}% — ` +
@@ -320,7 +339,7 @@ chrome.kill("SIGKILL")
 await cleanup()
 
 for (const r of rows) {
-  console.log(`  ${r.name.padEnd(12)} ${r.ink.toFixed(2)}% painted   (floor ${r.floor}%)`)
+  console.log(`  ${r.name.padEnd(12)} ${r.ink.toFixed(2)}% painted   (floor ${r.floor}%)${r.excluded ? `   voice panel excluded: ${(r.excluded * 100).toFixed(1)}% of the pane` : ""}`)
 }
 if (problems.length) {
   console.error(`\ncheck:paint — ${problems.length} problem(s)\n`)

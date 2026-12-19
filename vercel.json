@@ -1,0 +1,3 @@
+{
+  "crons": [{ "path": "/api/avatar/sweep", "schedule": "17 7 * * *" }]
+}

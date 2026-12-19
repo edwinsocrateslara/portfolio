@@ -103,6 +103,14 @@ context but has no way to ask for one. So it is supplied, not discovered.
   site makes the case.
 - **Chat-first interaction is binding.** A direction that turns this into a
   scrolling page violates the product, not the aesthetic.
+- **The voice panel sits beside the chat, never in place of it** (19 December,
+  built behind `AVATAR_PANEL`, off until Edwin turns it on). Mira is an AI
+  guide — Nuance's one stock persona, not Edwin — who acts as a reference:
+  asks what a visitor is hiring for, recommends projects specifically, links
+  them, and says nothing about Edwin that `lib/edwin-context.md` does not.
+  A floating panel, bottom right, every route, dismissible, desktop only. At
+  rest: one line, nothing playing, no SDK. Any failure hides it quietly. Caps
+  and their reasons: `lib/avatar/caps.ts`; grounding: `lib/avatar/persona.ts`.
 - **A URL addresses a thread, never a page.** Recorded 24 November, before
   routing was built, as the constraint that work is held to. Projects, the
   résumé, the deck and About get real URLs so they can be shared and found.

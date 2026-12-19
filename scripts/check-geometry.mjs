@@ -96,6 +96,14 @@ const CASES = [
   { surface: "meridian-reveal", a: ".chip", b: ".pane-dock", rel: "no-overlap" },
   { surface: "vibe-reveal", a: ".chip", b: ".pane-dock", rel: "no-overlap" },
   { surface: "about", a: ".chip", b: ".pane-dock", rel: "no-overlap", skipIfMissing: true },
+  // THE VOICE PANEL (behind AVATAR_PANEL; run with it on, AVATAR_FAKE=1, to
+  // exercise these — with it off there is no panel and they skip). It floats
+  // over every route, so the question is what it must never sit over: the
+  // field a visitor types in, on the front door and on a thread, and the
+  // sampler. Sized for that at 1440; at 380 it is hidden and these skip.
+  { surface: "front-door", a: "[data-avatar-panel]", b: "textarea", rel: "no-overlap", skipIfMissing: true },
+  { surface: "front-door", a: "[data-avatar-panel]", b: ".sampler", rel: "no-overlap", skipIfMissing: true },
+  { surface: "meridian-reveal", a: "[data-avatar-panel]", b: "textarea", rel: "no-overlap", skipIfMissing: true },
 ]
 
 // ── LISTED, NOT BUILT ─────────────────────────────────────────────────────
