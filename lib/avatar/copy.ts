@@ -59,6 +59,7 @@ export const LABELS = {
   ended: "Call ended.",
   links: "Mentioned",
   videoLabel: "Mira, an AI guide",
+  selfView: "Your camera",
 } as const
 
 /** What a document link reads as. Project links read as the project's own

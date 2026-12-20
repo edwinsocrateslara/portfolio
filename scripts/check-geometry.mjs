@@ -79,6 +79,14 @@ const SURFACES = {
     settle: 4200,
     expect: `(document.querySelector('main.pane .pane-scroll')?.innerText ?? '').includes('457') && !document.querySelector('.rail-item[data-active="true"]')`,
   },
+  // The voice panel OPEN (its working size), from its own first click. With
+  // the flag off there is no panel: the surface still counts as reached and
+  // its rows skip on the missing element.
+  "voice-open": {
+    open: `[...document.querySelectorAll('[data-avatar-panel] button')].find((b) => /talk to mira/i.test(b.textContent))?.click()`,
+    settle: 800,
+    expect: `!document.querySelector('[data-avatar-panel]') || document.querySelector('[data-avatar-panel]').dataset.size === "work"`,
+  },
   about: {
     open: `${byPane("about")}.click()`,
     settle: 2600,
@@ -104,6 +112,15 @@ const CASES = [
   { surface: "front-door", a: "[data-avatar-panel]", b: "textarea", rel: "no-overlap", skipIfMissing: true },
   { surface: "front-door", a: "[data-avatar-panel]", b: ".sampler", rel: "no-overlap", skipIfMissing: true },
   { surface: "meridian-reveal", a: "[data-avatar-panel]", b: "textarea", rel: "no-overlap", skipIfMissing: true },
+  // OPEN, at the sizes these were measured at (20 Dec 2026). `at` runs a row
+  // at its own window sizes instead of WIDTHS. Never under the header, down
+  // to a 480-tall window (it caps and scrolls inside). Clear of the
+  // headline only from 800 tall: below that it covers part of it, measured
+  // and accepted as a cost of a video big enough to see — so the headline
+  // rows sit at the sizes where it holds, and any change that pushes it
+  // further up the page fails them.
+  { surface: "voice-open", a: "[data-avatar-panel]", b: "header", rel: "no-overlap", skipIfMissing: true, at: [[1440, 1000], [1280, 720], [1280, 480]] },
+  { surface: "voice-open", a: "[data-avatar-panel]", b: "h1", rel: "no-overlap", skipIfMissing: true, at: [[1440, 900], [1280, 800]] },
 ]
 
 // ── LISTED, NOT BUILT ─────────────────────────────────────────────────────
@@ -156,8 +173,13 @@ const problems = []
 let ran = 0
 let skipped = 0
 
-for (const [W, H] of WIDTHS) {
-  for (const c of CASES) {
+const RUNS = [
+  ...WIDTHS.flatMap(([W, H]) => CASES.filter((c) => !c.at).map((c) => [W, H, c])),
+  ...CASES.filter((c) => c.at).flatMap((c) => c.at.map(([W, H]) => [W, H, c])),
+]
+
+for (const [W, H, c] of RUNS) {
+  {
     const s = SURFACES[c.surface]
     await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: W < 500 })
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] })
@@ -192,7 +214,7 @@ for (const [W, H] of WIDTHS) {
     await sleep(600)
 
     const res = JSON.parse(await evalJS(MEASURE(c.a, c.b)))
-    const label = `${String(W).padStart(4)} ${c.surface.padEnd(18)} ${c.a} vs ${c.b}`
+    const label = `${String(W).padStart(4)}${c.at ? "x" + H : ""} ${c.surface.padEnd(18)} ${c.a} vs ${c.b}`
 
     if (res.missing) {
       if (c.skipIfMissing) { skipped++; console.log(`  skip  ${label}  (no ${res.missing})`); continue }

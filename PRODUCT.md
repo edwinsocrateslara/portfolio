@@ -108,8 +108,10 @@ context but has no way to ask for one. So it is supplied, not discovered.
   guide — Nuance's one stock persona, not Edwin — who acts as a reference:
   asks what a visitor is hiring for, recommends projects specifically, links
   them, and says nothing about Edwin that `lib/edwin-context.md` does not.
-  A floating panel, bottom right, every route, dismissible, desktop only. At
-  rest: one line, nothing playing, no SDK. Any failure hides it quietly. Caps
+  A floating panel, bottom right, every route, dismissible, desktop only. Two
+  sizes (20 December): a resting tile — one line, nothing playing, no SDK —
+  and one working size it opens to, 640 x 360, holding consent and then the
+  call: Mira's video at its own ratio, the visitor's self-view beside it. Any failure hides it quietly. Caps
   and their reasons: `lib/avatar/caps.ts`; grounding: `lib/avatar/persona.ts`.
 - **A URL addresses a thread, never a page.** Recorded 24 November, before
   routing was built, as the constraint that work is held to. Projects, the

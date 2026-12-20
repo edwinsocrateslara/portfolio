@@ -3381,24 +3381,34 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
    Behind AVATAR_PANEL; absent from every page while the flag is off.
 
    FIXED, BOTTOM RIGHT, ON EVERY ROUTE, and deliberately not fitted to a
-   gutter: it floats. Its bottom edge clears the DOCKED COMPOSER AT REST — the
-   dock is the input plus its padding — so on a thread it never sits over the
-   field a visitor types in. 200 wide at a 16 inset is sized to the
-   reference width: at 1440 the centred column ends at 1216 and this starts
-   at 1224. Narrower desktop windows move the column under it (at 1280 the
-   column ends at 1136), and over a document it covers what is under it —
-   the price of an overlay, not a gutter. It can be hidden for the visit.
+   gutter: it floats. Its bottom edge clears the DOCKED COMPOSER — the dock is
+   the input plus its padding — so on a thread it never sits over the field a
+   visitor types in, at either size.
 
-   THE VIDEO IS NEVER CROPPED: object-fit contain, and no radius on its frame,
-   because Nuance's AI label is part of the picture and may sit in a corner. */
+   TWO SIZES. At rest, a 200-wide tile: at 1440 the centred column ends at
+   1216 and it starts at 1224. On the first click it opens to the WORKING
+   size, 640 x 360, and stays there through consent, the call and its end.
+   Wide and short because what it holds is wide — Mira's video beside a side
+   column with the self-view, her words and the links — and because a short
+   panel reaches less far up the page. Over a document or the front door it
+   covers what is under it; the visitor opened it.
+
+   THE VIDEO IS NEVER CROPPED: its frame takes the video's own ratio (set by
+   the component from the stream), there is no radius on it, and nothing is
+   laid over it — Nuance's AI label is part of the picture. */
 :root {
   --avatar-panel-w: 200px;
+  --avatar-work-w: 640px;
+  --avatar-work-h: 360px;
+  /* Kept in step with SIDE_MIN in avatar-panel.tsx. */
+  --avatar-side-min: 200px;
   --avatar-dock-clear: calc(var(--input-rest-h) + var(--space-20) * 2);
+  --avatar-bottom: calc(var(--space-8) + var(--avatar-dock-clear) + var(--space-16));
 }
 .avatar-panel {
   position: fixed;
   right: var(--space-16);
-  bottom: calc(var(--space-8) + var(--avatar-dock-clear) + var(--space-16));
+  bottom: var(--avatar-bottom);
   z-index: 50;
   width: var(--avatar-panel-w);
   display: flex;
@@ -3411,11 +3421,27 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
   box-shadow: var(--panel-shadow);
   color: rgb(var(--bureau-text-primary));
 }
+.avatar-panel[data-size="work"] {
+  width: var(--avatar-work-w);
+  height: var(--avatar-work-h);
+  /* MEASURED, NOT ASSUMED (20 Dec 2026, consent state, before this cap):
+     at 1280x520 the panel ran 2px under the header, at 1280x480 42px. So
+     on a window too short for 360, it stops a space below the header and
+     scrolls inside; Mira's frame re-fits to what is left.
+     THIS CAP DOES NOT KEEP IT OFF THE FRONT DOOR'S HEADLINE, and was not
+     meant to. Measured overlap with the h1, open: 1024x768 72px, 1366x768
+     14px, 1280x720 50px, 1280x600 all of it; none at 1280x800 and taller.
+     Clearing it everywhere would mean a working size near 212 tall at
+     1280x600 — the thumbnail this size replaced. Edwin's call, 20 Dec. */
+  max-height: calc(100dvh - var(--header-h) - var(--avatar-bottom) - var(--space-8));
+  overflow-y: auto;
+}
 @media (max-width: 900px) {
   .avatar-panel { display: none; }
 }
 .avatar-line { margin: 0; }
 .avatar-consent {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
@@ -3436,8 +3462,17 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
   color: rgb(var(--bureau-text-primary));
   cursor: pointer;
 }
+/* The stage: Mira's frame, then the side column. Her frame's width and
+   height are set inline from her video's ratio; it sits at the top. */
+.avatar-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-16);
+}
 .avatar-video-frame {
-  aspect-ratio: 4 / 5;
+  flex: none;
   background: rgb(var(--bureau-backdrop));
 }
 .avatar-video {
@@ -3445,6 +3480,51 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+.avatar-side {
+  flex: 1;
+  min-width: var(--avatar-side-min);
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-height: 0;
+}
+/* The visitor's own camera, mirrored the way a self-view is. Its ratio comes
+   from the camera track, inline. Covers nothing of Mira's. */
+.avatar-self-frame {
+  flex: none;
+  width: 100%;
+  max-width: var(--avatar-side-min);
+  background: rgb(var(--bureau-backdrop));
+}
+.avatar-self {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scaleX(-1);
+}
+/* Her words: the box takes the side column's spare height and scrolls to
+   the latest line. */
+.avatar-caption {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.avatar-footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+.avatar-footer .avatar-crisis { flex: 1; }
+.avatar-footer .avatar-actions { flex: none; }
+.avatar-ended {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
 }
 .avatar-actions {
   display: flex;

@@ -20,6 +20,20 @@
 // the visit, without a message. The exceptions are Nuance's own policy and
 // age-check endings, whose message the SDK asks the page to show.
 //
+// ── TWO SIZES ─────────────────────────────────────────────────────────────
+// A small resting tile, and one working size it opens to on the first click.
+// The consent copy sits in the working frame; Start swaps the frame's
+// contents for the call, at the same size. Nothing resizes after that click.
+//
+// ── THE VIDEO'S SHAPE COMES FROM THE VIDEO ────────────────────────────────
+// Mira's aspect ratio is not documented and has not been measured. Her frame
+// is not a fixed box the video is fitted into: it reads videoWidth and
+// videoHeight off the stream and takes that shape, as large as the working
+// frame allows beside the side column. Until the first frame arrives it
+// holds ASSUMED_RATIO. The measured ratio is published on the panel as
+// data-video-ratio, so the first real session can be read from devtools.
+// The self-view does the same with the visitor's camera track.
+//
 // Desktop only for v1: hidden at 900px and below (the shell's breakpoint),
 // where it also never asks the server anything.
 import Link from "next/link"
@@ -39,6 +53,22 @@ import { createLive, type Live } from "./live"
 type State = "checking" | "hidden" | "rest" | "consent" | "starting" | "live" | "ended"
 
 type Surfaced = { key: string; label: string; href?: string; slug?: string }
+
+/** Mira's frame before her first video frame arrives. 1:1 is an assumption,
+ *  not a fact: it is the shape that is wrong by least whether she turns out
+ *  portrait or landscape. Replace it with the measured ratio after the
+ *  first real session (read data-video-ratio). */
+const ASSUMED_RATIO = 1
+/** The self-view before its first frame: the SDK captures the camera at 720p
+ *  unless told otherwise (index.d.ts, videoCapture), which is 16:9. */
+const ASSUMED_SELF_RATIO = 16 / 9
+/** The side column's narrowest width; Mira's frame takes what is left. Kept
+ *  in step with --avatar-side-min in globals.css. */
+const SIDE_MIN = 200
+const GAP = 16
+
+/** The ratio a video element is showing, or null before its first frame. */
+const ratioOf = (v: HTMLVideoElement) => (v.videoWidth > 0 && v.videoHeight > 0 ? v.videoWidth / v.videoHeight : null)
 
 const DISMISSED = "avatar-panel-dismissed"
 const DESKTOP = "(min-width: 901px)"
@@ -63,8 +93,15 @@ export default function AvatarPanel({
   const ticketRef = useRef<string | null>(null)
   const fakeRef = useRef(false)
   const endedRef = useRef(false)
+  const [ratio, setRatio] = useState<number | null>(null)
+  const [selfRatio, setSelfRatio] = useState<number | null>(null)
+  const [frame, setFrame] = useState<{ w: number; h: number } | null>(null)
+
   const videoRef = useRef<HTMLVideoElement>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
+  const selfRef = useRef<HTMLVideoElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const captionRef = useRef<HTMLParagraphElement>(null)
   const captionClosed = useRef(true)
 
   // Whether to appear at all: once per visit (the shell persists across
@@ -176,6 +213,8 @@ export default function AvatarPanel({
     setCaption("")
     setMuted(false)
     setEndMessage(null)
+    setRatio(null)
+    setSelfRatio(null)
     endedRef.current = false
     captionClosed.current = true
 
@@ -245,7 +284,7 @@ export default function AvatarPanel({
       if (e.type === "session.output_audio.done") captionClosed.current = true
     })
     live.onToolCall((call) => void answer(live, call))
-    live.attach(videoRef.current, audioRef.current)
+    live.attach(videoRef.current, audioRef.current, selfRef.current)
 
     try {
       await live.connect()
@@ -256,6 +295,32 @@ export default function AvatarPanel({
       finish(name === "MediaAccessError" ? "rest" : "hidden")
     }
   }, [camera, answer, finish, report])
+
+  // Mira's frame: her ratio, as large as fits beside the side column. Re-fit
+  // when the ratio becomes known and if the stage's box changes (a capped
+  // panel on a short window).
+  const inCall = state === "starting" || state === "live"
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!inCall || !stage) return
+    const r = ratio ?? ASSUMED_RATIO
+    const fit = () => {
+      const availW = stage.clientWidth - SIDE_MIN - GAP
+      const availH = stage.clientHeight
+      const w = Math.max(0, Math.min(availW, availH * r))
+      setFrame({ w: Math.floor(w), h: Math.floor(w / r) })
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(stage)
+    return () => ro.disconnect()
+  }, [inCall, ratio])
+
+  // Her latest words stay in view: the caption box scrolls to its end.
+  useEffect(() => {
+    const c = captionRef.current
+    if (c) c.scrollTop = c.scrollHeight
+  }, [caption])
 
   const toggleMute = useCallback(async () => {
     const next = !muted
@@ -270,98 +335,143 @@ export default function AvatarPanel({
 
   if (state === "checking" || state === "hidden") return null
 
-  const inCall = state === "starting" || state === "live"
+  const size = state === "rest" ? "rest" : "work"
+  const linkList = links.length > 0 && (
+    <nav className="avatar-links" aria-label={LABELS.links}>
+      <p className="type-label avatar-links-label">{LABELS.links}</p>
+      {links.map((l) =>
+        l.href ? (
+          <Link key={l.key} href={l.href} className="type-caption avatar-link">
+            {l.label}
+          </Link>
+        ) : (
+          <button key={l.key} type="button" className="type-caption avatar-link" onClick={() => onOpenProject(l.slug!)}>
+            {l.label}
+          </button>
+        )
+      )}
+    </nav>
+  )
 
   return (
-    <aside className="avatar-panel" data-avatar-panel data-state={state} aria-label={LABELS.videoLabel}>
-      {inCall && (
-        // The persona's video, whole: never cropped, never covered, not even
-        // by a rounded corner — Nuance's AI label is part of the frame and
-        // may sit in one (docs /safety: don't hide, crop or remove it).
-        <div className="avatar-video-frame">
-          <video ref={videoRef} className="avatar-video" autoPlay playsInline aria-label={LABELS.videoLabel} />
-          <audio ref={audioRef} autoPlay />
-        </div>
-      )}
-      {state === "starting" && <p className="type-caption avatar-line">{LABELS.connecting}</p>}
-
-      {state === "rest" && <p className="type-body avatar-line">{RESTING_LINE}</p>}
-
-      {state === "consent" && (
-        <div className="avatar-consent">
-          <p className="type-caption avatar-notice">{PRIVACY_NOTICE}</p>
-          <label className="type-caption avatar-check">
-            <input type="checkbox" checked={camera} onChange={(e) => setCamera(e.target.checked)} />
-            {LABELS.camera}
-          </label>
-          <p className="type-caption avatar-crisis">{CRISIS_LINE}</p>
-        </div>
-      )}
-
-      {state === "live" && caption && <p className="type-caption avatar-caption">{caption.trim()}</p>}
-
-      {state === "ended" && (
-        <p className="type-caption avatar-line">{endMessage ?? LABELS.ended}</p>
-      )}
-
-      {links.length > 0 && (
-        <nav className="avatar-links" aria-label={LABELS.links}>
-          <p className="type-label avatar-links-label">{LABELS.links}</p>
-          {links.map((l) =>
-            l.href ? (
-              <Link key={l.key} href={l.href} className="type-caption avatar-link">
-                {l.label}
-              </Link>
-            ) : (
-              <button key={l.key} type="button" className="type-caption avatar-link" onClick={() => onOpenProject(l.slug!)}>
-                {l.label}
-              </button>
-            )
-          )}
-        </nav>
-      )}
-
-      <div className="avatar-actions">
-        {state === "rest" && (
-          <>
+    <aside
+      className="avatar-panel"
+      data-avatar-panel
+      data-state={state}
+      data-size={size}
+      data-video-ratio={ratio ? ratio.toFixed(4) : undefined}
+      aria-label={LABELS.videoLabel}
+    >
+      {state === "rest" && (
+        <>
+          <p className="type-body avatar-line">{RESTING_LINE}</p>
+          <div className="avatar-actions">
             <button type="button" className="type-action avatar-btn" data-primary onClick={() => setState("consent")}>
               {LABELS.open}
             </button>
             <button type="button" className="type-action avatar-btn" onClick={dismiss}>
               {LABELS.dismiss}
             </button>
-          </>
-        )}
-        {state === "consent" && (
-          <>
+          </div>
+        </>
+      )}
+
+      {state === "consent" && (
+        <>
+          <div className="avatar-consent">
+            <p className="type-caption avatar-notice">{PRIVACY_NOTICE}</p>
+            <label className="type-caption avatar-check">
+              <input type="checkbox" checked={camera} onChange={(e) => setCamera(e.target.checked)} />
+              {LABELS.camera}
+            </label>
+            <p className="type-caption avatar-crisis">{CRISIS_LINE}</p>
+          </div>
+          <div className="avatar-actions">
             <button type="button" className="type-action avatar-btn" data-primary onClick={() => void start()}>
               {LABELS.start}
             </button>
             <button type="button" className="type-action avatar-btn" onClick={() => setState("rest")}>
               {LABELS.notNow}
             </button>
-          </>
-        )}
-        {inCall && (
-          <>
-            {state === "live" && (
-              <button type="button" className="type-action avatar-btn" aria-pressed={muted} onClick={() => void toggleMute()}>
-                {muted ? LABELS.unmute : LABELS.mute}
-              </button>
-            )}
-            <button type="button" className="type-action avatar-btn" onClick={() => finish("ended")}>
-              {LABELS.end}
-            </button>
-          </>
-        )}
-        {state === "ended" && (
-          <button type="button" className="type-action avatar-btn" onClick={() => setState("rest")}>
-            {LABELS.close}
-          </button>
-        )}
-      </div>
+          </div>
+        </>
+      )}
 
-      {state === "live" && <p className="type-caption avatar-crisis">{CRISIS_LINE}</p>}
+      {inCall && (
+        <>
+          <div className="avatar-stage" ref={stageRef}>
+            {/* The persona's video, whole: never cropped, never covered, not
+                even by a rounded corner — Nuance's AI label is part of the
+                picture and its position is not documented (docs /safety:
+                "Don't hide, crop or remove anything that shows the persona
+                is an AI"). Nothing is laid over this frame, the self-view
+                included. */}
+            <div
+              className="avatar-video-frame"
+              style={frame ? { width: frame.w, height: frame.h } : undefined}
+            >
+              <video
+                ref={videoRef}
+                className="avatar-video"
+                autoPlay
+                playsInline
+                aria-label={LABELS.videoLabel}
+                onLoadedMetadata={(e) => setRatio(ratioOf(e.currentTarget))}
+                onResize={(e) => setRatio(ratioOf(e.currentTarget))}
+              />
+              <audio ref={audioRef} autoPlay />
+            </div>
+            <div className="avatar-side">
+              {camera && (
+                <div className="avatar-self-frame" style={{ aspectRatio: selfRatio ?? ASSUMED_SELF_RATIO }}>
+                  <video
+                    ref={selfRef}
+                    className="avatar-self"
+                    autoPlay
+                    playsInline
+                    muted
+                    aria-label={LABELS.selfView}
+                    onLoadedMetadata={(e) => setSelfRatio(ratioOf(e.currentTarget))}
+                    onResize={(e) => setSelfRatio(ratioOf(e.currentTarget))}
+                  />
+                </div>
+              )}
+              {state === "starting" && <p className="type-caption avatar-line">{LABELS.connecting}</p>}
+              <p ref={captionRef} className="type-caption avatar-caption" aria-live="polite">
+                {caption.trim()}
+              </p>
+              {linkList}
+            </div>
+          </div>
+          <div className="avatar-footer">
+            <p className="type-caption avatar-crisis">{CRISIS_LINE}</p>
+            <div className="avatar-actions">
+              {state === "live" && (
+                <button type="button" className="type-action avatar-btn" aria-pressed={muted} onClick={() => void toggleMute()}>
+                  {muted ? LABELS.unmute : LABELS.mute}
+                </button>
+              )}
+              <button type="button" className="type-action avatar-btn" onClick={() => finish("ended")}>
+                {LABELS.end}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {state === "ended" && (
+        <>
+          <div className="avatar-ended">
+            <p className="type-body avatar-line">{endMessage ?? LABELS.ended}</p>
+            {linkList}
+          </div>
+          <div className="avatar-actions">
+            <button type="button" className="type-action avatar-btn" onClick={() => setState("rest")}>
+              {LABELS.close}
+            </button>
+          </div>
+        </>
+      )}
     </aside>
   )
 }

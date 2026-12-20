@@ -14,7 +14,9 @@ export type Live = {
   sendInterfaceEvent(e: Record<string, unknown>): Promise<void>
   connect(): Promise<void>
   disconnect(): Promise<void>
-  attach(video: HTMLVideoElement | null, audio: HTMLAudioElement | null): void
+  /** Mira's video and audio, and the visitor's own camera (the self-view).
+   *  The SDK hands over both video tracks; the self-view element is ours. */
+  attach(video: HTMLVideoElement | null, audio: HTMLAudioElement | null, self: HTMLVideoElement | null): void
   setMuted(muted: boolean): Promise<void>
 }
 
@@ -25,7 +27,7 @@ export type LiveOptions = {
 }
 
 export async function createLive(opts: LiveOptions, fake: boolean): Promise<Live> {
-  if (fake) return createFake()
+  if (fake) return createFake(opts.cameraEnabled)
   const { createNuanceConversation } = await import("@nuancelabs/js-sdk")
   let used = false
   const conv = createNuanceConversation({
@@ -44,10 +46,12 @@ export async function createLive(opts: LiveOptions, fake: boolean): Promise<Live
   })
   let video: HTMLVideoElement | null = null
   let audio: HTMLAudioElement | null = null
+  let self: HTMLVideoElement | null = null
   const attachNow = () => {
     try {
       if (video) conv.avatar.videoTrack?.attach(video)
       if (audio) conv.avatar.audioTrack?.attach(audio)
+      if (self) conv.user.videoTrack?.attach(self)
     } catch {
       // Not connected yet; tracks-changed tries again.
     }
@@ -66,19 +70,29 @@ export async function createLive(opts: LiveOptions, fake: boolean): Promise<Live
     sendInterfaceEvent: (e) => conv.sendInterfaceEvent(e),
     connect: () => conv.connect(),
     disconnect: () => conv.disconnect(),
-    attach(v, a) {
+    attach(v, a, me) {
       video = v
       audio = a
+      self = me
       attachNow()
     },
     setMuted: (m) => (m ? conv.user.muteAudio() : conv.user.unmuteAudio()),
   }
 }
 
+/** The shape of the fake's stand-in for Mira's video, "w:h". Mira's real
+ *  ratio is not documented and has not been measured; the fake uses a
+ *  DIFFERENT shape from the panel's assumption on purpose, so a review shows
+ *  the frame taking its ratio from the video. sessionStorage
+ *  avatar-fake-ratio overrides it ("16:9", "1:1") to try other shapes. */
+const FAKE_RATIO = "9:16"
+
 /** A scripted call: she greets, looks up the projects list (a REAL
  *  read_section round trip through the server), recommends one project with
- *  show_link, and hangs up. About 20 seconds. */
-function createFake(): Live {
+ *  show_link, and hangs up. About 20 seconds. Video is a drawn stand-in at
+ *  FAKE_RATIO; with the camera on, the self-view is the browser's real camera,
+ *  opened the way the SDK would. */
+function createFake(cameraEnabled: boolean): Live {
   const change = new Set<(e: ConversationEvent) => void>()
   const iface = new Set<(e: Record<string, unknown>) => void>()
   const tools = new Set<(c: ToolCall) => void>()
@@ -99,10 +113,14 @@ function createFake(): Live {
       tools.forEach((h) => h(c as ToolCall))
     })
   const later = (ms: number) => new Promise<void>((r) => timers.push(setTimeout(r, ms)))
+  let paint: ReturnType<typeof setInterval> | undefined
+  let camera: MediaStream | null = null
   const end = () => {
     if (ended) return
     ended = true
     timers.forEach(clearTimeout)
+    clearInterval(paint)
+    camera?.getTracks().forEach((t) => t.stop())
     emit({ type: "session-ended", reason: "ended", endReason: "end_call" })
     emit({ type: "state-changed", state: "disconnected" })
   }
@@ -158,7 +176,35 @@ function createFake(): Live {
     async disconnect() {
       end()
     },
-    attach() {},
+    attach(video, _audio, self) {
+      if (video) {
+        const [w, h] = (sessionStorage.getItem("avatar-fake-ratio") ?? FAKE_RATIO).split(":").map(Number)
+        const canvas = document.createElement("canvas")
+        canvas.width = w * 40
+        canvas.height = h * 40
+        const g = canvas.getContext("2d")!
+        const draw = () => {
+          g.fillStyle = "dimgray" // a test pattern, never shown on production
+          g.fillRect(0, 0, canvas.width, canvas.height)
+          g.fillStyle = "white"
+          g.font = `${Math.round(canvas.width / 12)}px sans-serif`
+          g.fillText(`FAKE ${w}:${h}`, canvas.width / 12, canvas.height / 2)
+        }
+        draw()
+        paint = setInterval(draw, 500)
+        video.srcObject = canvas.captureStream(2)
+      }
+      if (self && cameraEnabled) {
+        void navigator.mediaDevices
+          .getUserMedia({ video: true })
+          .then((s) => {
+            if (ended) return s.getTracks().forEach((t) => t.stop())
+            camera = s
+            self.srcObject = s
+          })
+          .catch(() => {})
+      }
+    },
     async setMuted() {},
   }
 }
