@@ -10,7 +10,7 @@
 // imports only.
 import type { ProjectIndexEntry } from "../project-index"
 import { DOCUMENT_LINKS } from "./copy"
-import { MIRA_EXCLUDED_SLUGS } from "./exclusions"
+import { AMELIA_EXCLUDED_SLUGS } from "./exclusions"
 
 export type Surfaced = { key: string; label: string; href: string }
 
@@ -20,7 +20,7 @@ export function resolveLink(raw: unknown, projects: readonly ProjectIndexEntry[]
     const d = DOCUMENT_LINKS[target as keyof typeof DOCUMENT_LINKS]
     return { key: target, label: d.label, href: d.href }
   }
-  if (MIRA_EXCLUDED_SLUGS.includes(target)) return null
+  if (AMELIA_EXCLUDED_SLUGS.includes(target)) return null
   const p = projects.find((x) => x.slug === target)
   if (!p || p.section === "off-rail") return null
   // Client and title, as the document heads the project: "Meridian — Mobile

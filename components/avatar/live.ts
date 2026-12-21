@@ -14,7 +14,7 @@ export type Live = {
   sendInterfaceEvent(e: Record<string, unknown>): Promise<void>
   connect(): Promise<void>
   disconnect(): Promise<void>
-  /** Mira's video and audio, and the visitor's own camera (the self-view).
+  /** Amelia's video and audio, and the visitor's own camera (the self-view).
    *  The SDK hands over both video tracks; the self-view element is ours. */
   attach(video: HTMLVideoElement | null, audio: HTMLAudioElement | null, self: HTMLVideoElement | null): void
   setMuted(muted: boolean): Promise<void>
@@ -80,7 +80,7 @@ export async function createLive(opts: LiveOptions, fake: boolean): Promise<Live
   }
 }
 
-/** The shape of the fake's stand-in for Mira's video, "w:h". Mira's real
+/** The shape of the fake's stand-in for Amelia's video, "w:h". Amelia's real
  *  ratio is not documented and has not been measured; the fake uses a
  *  DIFFERENT shape from the panel's assumption on purpose, so a review shows
  *  the frame taking its ratio from the video. sessionStorage
@@ -149,7 +149,7 @@ function createFake(cameraEnabled: boolean): Live {
       if (e.type !== "response.create") return
       void (async () => {
         await later(600)
-        say("(Fake call.) Hi, I'm Mira, an AI guide to Edwin's work. What are you hiring for?")
+        say("(Fake call.) Hi, I'm Amelia, an AI guide to Edwin's work. What are you hiring for?")
         await later(2500)
         say("Let me check his projects.")
         const list = await call("read_section", { section: "index" })

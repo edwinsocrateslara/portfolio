@@ -453,7 +453,7 @@ await (async () => {
     expect("started: a second id for the same ticket is refused", !(await recordStarted(s.store, r.ticket, "11111111-2222-4333-8444-666666666666", DAY)))
     expect("started: an id with no ticket is refused", !(await recordStarted(s.store, crypto.randomUUID(), id, DAY)))
     const pairs = toPairs([
-      { role: "assistant", content: "Hi, I'm Mira.", start: 0, end: 1 },
+      { role: "assistant", content: "Hi, I'm Amelia.", start: 0, end: 1 },
       { role: "user", content: "What did he build", start: 2, end: 3 },
       { role: "user", content: "at FutureFit?", start: 3, end: 4 },
       { role: "assistant", content: "A career path tool.", start: 5, end: 6 },

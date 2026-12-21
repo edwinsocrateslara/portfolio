@@ -1,4 +1,4 @@
-// What Mira reads: lib/edwin-context.md, the file the chat reads, cut at its
+// What Amelia reads: lib/edwin-context.md, the file the chat reads, cut at its
 // headings. NOT A COPY. There is no second file, no JSON export, no build
 // step: the server reads the same markdown the chat route reads, on the same
 // path, and answers `read_section` from it. scripts/check-avatar.mjs asserts

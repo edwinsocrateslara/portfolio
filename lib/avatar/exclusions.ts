@@ -1,4 +1,4 @@
-// What Mira must never find: work that is not visible on the site.
+// What Amelia must never find: work that is not visible on the site.
 //
 // THE IDEAS DASHBOARD IS OUT (Edwin, 21 December 2026). It is off the rail
 // (lib/vibe-projects.ts offRailVibeProjects): the chat can still discuss it
@@ -26,24 +26,24 @@
 // HELD BY scripts/check-avatar.mjs: each heading below matches exactly one
 // line of the document (a renamed heading fails, rather than quietly
 // excluding nothing); no text read_section can return — any section, the
-// index, a truncated section's subsection list — matches MIRA_DENIED; and
-// every off-rail project's slug is in MIRA_EXCLUDED_SLUGS, so a second
+// index, a truncated section's subsection list — matches AMELIA_DENIED; and
+// every off-rail project's slug is in AMELIA_EXCLUDED_SLUGS, so a second
 // hidden project cannot reach her by default.
 //
 // No fs, no node imports: the panel imports the slug list in the browser.
 
 /** Heading lines, exactly as they stand in lib/edwin-context.md. */
-export const MIRA_EXCLUDED_HEADINGS: readonly string[] = [
+export const AMELIA_EXCLUDED_HEADINGS: readonly string[] = [
   "### Ideas Dashboard — built at FutureFit AI",
   "#### The project I'm most proud of",
 ]
 
 /** Projects show_link refuses, whatever she asks for. */
-export const MIRA_EXCLUDED_SLUGS: readonly string[] = ["futurefit-ideas-dashboard"]
+export const AMELIA_EXCLUDED_SLUGS: readonly string[] = ["futurefit-ideas-dashboard"]
 
 /** Words that identify the Dashboard and appear nowhere else in the
  *  document: if any reaches a tool result, the exclusion has a hole. */
-export const MIRA_DENIED: readonly RegExp[] = [
+export const AMELIA_DENIED: readonly RegExp[] = [
   /ideas[ -]dashboard/i,
   /\b457\b/,
   /outrank/i,
@@ -56,7 +56,7 @@ export const MIRA_DENIED: readonly RegExp[] = [
 export function withoutExcluded(markdown: string): string {
   const lines = markdown.split("\n")
   const drop = new Set<number>()
-  for (const heading of MIRA_EXCLUDED_HEADINGS) {
+  for (const heading of AMELIA_EXCLUDED_HEADINGS) {
     const at = lines.indexOf(heading)
     if (at < 0) continue // check:avatar fails on this; serving goes on
     const level = /^(#+)/.exec(heading)![1].length

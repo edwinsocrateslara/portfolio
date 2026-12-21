@@ -83,7 +83,7 @@ const SURFACES = {
   // the flag off there is no panel: the surface still counts as reached and
   // its rows skip on the missing element.
   "voice-open": {
-    open: `[...document.querySelectorAll('[data-avatar-panel] button')].find((b) => /talk to mira/i.test(b.textContent))?.click()`,
+    open: `[...document.querySelectorAll('[data-avatar-panel] button')].find((b) => /talk to amelia/i.test(b.textContent))?.click()`,
     settle: 800,
     expect: `!document.querySelector('[data-avatar-panel]') || document.querySelector('[data-avatar-panel]').dataset.size === "work"`,
   },

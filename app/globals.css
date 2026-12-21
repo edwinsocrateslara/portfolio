@@ -3388,12 +3388,12 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
    TWO SIZES. At rest, a 200-wide tile: at 1440 the centred column ends at
    1216 and it starts at 1224. On the first click it opens to the WORKING
    size, 640 x 360, and stays there through consent, the call and its end.
-   Wide and short because what it holds is wide — Mira's video beside a side
+   Wide and short because what it holds is wide — Amelia's video beside a side
    column with the self-view, her words and the links — and because a short
    panel reaches less far up the page.
 
    WHAT IT COVERS WHILE OPEN, AT 1440x900, IS ACCEPTED (Edwin, 22 Dec 2026,
-   after seeing it mid-call): Mira leaves links behind and the visitor reads
+   after seeing it mid-call): Amelia leaves links behind and the visitor reads
    after the call — no new tabs, no third size. Measured open, over 43% of
    the pane's height: 57% of the résumé's text width, 60% of a thread's
    transcript, 21% of About's column; on the front door, the headline and
@@ -3436,7 +3436,7 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
   /* MEASURED, NOT ASSUMED (20 Dec 2026, consent state, before this cap):
      at 1280x520 the panel ran 2px under the header, at 1280x480 42px. So
      on a window too short for 360, it stops a space below the header and
-     scrolls inside; Mira's frame re-fits to what is left. Since the height
+     scrolls inside; Amelia's frame re-fits to what is left. Since the height
      guard (below), the panel is never OFFERED on such a window — this cap
      now serves a window that shrinks during a call.
      SUPERSEDED 22 Dec by the height guard below, which stops the panel
@@ -3449,7 +3449,7 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
      of the window height (--hero-anchor) and the panel's bottom sits a
      fixed 114px above the window's, so clearing the headline leaves the
      panel 0.75 x height - 238px tall — 212px at 1280x600, which is the
-     thumbnail this size replaced, and Mira's frame inside it near 130px.
+     thumbnail this size replaced, and Amelia's frame inside it near 130px.
      check:geometry holds the sizes where it does clear (900 and 800 tall). */
   max-height: calc(100dvh - var(--header-h) - var(--avatar-bottom) - var(--space-8));
   overflow-y: auto;
@@ -3483,6 +3483,12 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
   margin: 0;
   color: rgb(var(--bureau-text-muted));
 }
+/* "Amelia is an AI, not Edwin." through the call: primary text, not muted —
+   §4.4(b)(i) asks for it "conspicuously". */
+.avatar-disclosure {
+  margin: 0;
+  color: rgb(var(--bureau-text-primary));
+}
 .avatar-check {
   display: flex;
   align-items: center;
@@ -3490,7 +3496,7 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
   color: rgb(var(--bureau-text-primary));
   cursor: pointer;
 }
-/* The stage: Mira's frame, then the side column. Her frame's width and
+/* The stage: Amelia's frame, then the side column. Her frame's width and
    height are set inline from her video's ratio; it sits at the top. */
 .avatar-stage {
   flex: 1;
@@ -3519,7 +3525,7 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
   min-height: 0;
 }
 /* The visitor's own camera, mirrored the way a self-view is. Its ratio comes
-   from the camera track, inline. Covers nothing of Mira's. */
+   from the camera track, inline. Covers nothing of Amelia's. */
 .avatar-self-frame {
   flex: none;
   width: 100%;

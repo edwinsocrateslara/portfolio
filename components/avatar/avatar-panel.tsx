@@ -1,6 +1,6 @@
 "use client"
 
-// The voice panel: Mira, an AI guide who talks about Edwin's work.
+// The voice panel: Amelia, an AI guide who talks about Edwin's work.
 //
 // ── WHAT IT DOES AT REST ──────────────────────────────────────────────────
 // One line and one control. Nothing plays, nothing makes a sound, and the
@@ -26,7 +26,7 @@
 // contents for the call, at the same size. Nothing resizes after that click.
 //
 // ── THE VIDEO'S SHAPE COMES FROM THE VIDEO ────────────────────────────────
-// Mira's aspect ratio is not documented and has not been measured. Her frame
+// Amelia's aspect ratio is not documented and has not been measured. Her frame
 // is not a fixed box the video is fitted into: it reads videoWidth and
 // videoHeight off the stream and takes that shape, as large as the working
 // frame allows beside the side column. Until the first frame arrives it
@@ -41,6 +41,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import type { ToolCall, ToolOutput } from "@nuancelabs/js-sdk"
 import type { ProjectIndexEntry } from "@/lib/project-index"
 import {
+  AI_DISCLOSURE,
   CRISIS_LINE,
   LABELS,
   OPENING_INSTRUCTION,
@@ -55,7 +56,7 @@ import { createLive, type Live } from "./live"
 type State = "checking" | "away" | "hidden" | "rest" | "consent" | "starting" | "live" | "ended"
 
 
-/** Mira's frame before her first video frame arrives. 1:1 is an assumption,
+/** Amelia's frame before her first video frame arrives. 1:1 is an assumption,
  *  not a fact: it is the shape that is wrong by least whether she turns out
  *  portrait or landscape. Replace it with the measured ratio after the
  *  first real session (read data-video-ratio). */
@@ -63,7 +64,7 @@ const ASSUMED_RATIO = 1
 /** The self-view before its first frame: the SDK captures the camera at 720p
  *  unless told otherwise (index.d.ts, videoCapture), which is 16:9. */
 const ASSUMED_SELF_RATIO = 16 / 9
-/** The side column's narrowest width; Mira's frame takes what is left. Kept
+/** The side column's narrowest width; Amelia's frame takes what is left. Kept
  *  in step with --avatar-side-min in globals.css. */
 const SIDE_MIN = 200
 const GAP = 16
@@ -318,7 +319,7 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
     }
   }, [camera, answer, finish, report])
 
-  // Mira's frame: her ratio, as large as fits beside the side column. Re-fit
+  // Amelia's frame: her ratio, as large as fits beside the side column. Re-fit
   // when the ratio becomes known and if the stage's box changes (a capped
   // panel on a short window).
   const inCall = state === "starting" || state === "live"
@@ -438,6 +439,10 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
               <audio ref={audioRef} autoPlay />
             </div>
             <div className="avatar-side">
+              {/* Beside her video, never over it, for the whole call. */}
+              <p className="type-caption avatar-disclosure" data-ai-disclosure>
+                {AI_DISCLOSURE}
+              </p>
               {camera && (
                 <div className="avatar-self-frame" style={{ aspectRatio: selfRatio ?? ASSUMED_SELF_RATIO }}>
                   <video

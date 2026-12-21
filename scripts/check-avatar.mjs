@@ -1,4 +1,4 @@
-// The voice avatar's grounding: Mira knows Edwin from lib/edwin-context.md —
+// The voice avatar's grounding: Amelia knows Edwin from lib/edwin-context.md —
 // the chat's file — and from nothing else.
 //
 // WHAT THIS ASSERTS, each because the failure it catches would be silent:
@@ -84,7 +84,7 @@ check(
 // past its block (taking a visible section with it) fails.
 const docLines = doc.split("\n")
 const inExcluded = new Set()
-for (const h of exclusions.MIRA_EXCLUDED_HEADINGS) {
+for (const h of exclusions.AMELIA_EXCLUDED_HEADINGS) {
   const at = docLines.indexOf(h)
   if (at < 0) continue
   const level = h.match(/^#+/)[0].length
@@ -170,25 +170,25 @@ check(windows.length >= 20, `only ${windows.length} sample passages — the no-c
 check(copies.length === 0, `a copy of the document's text: ${copies.join(", ")}`)
 
 // ── 6. Nothing off the site ───────────────────────────────────────────────
-for (const h of exclusions.MIRA_EXCLUDED_HEADINGS) {
+for (const h of exclusions.AMELIA_EXCLUDED_HEADINGS) {
   const n = docLines.filter((l) => l === h).length
   check(n === 1, `excluded heading "${h}" matches ${n} lines of the document, not 1 — renamed? it is excluding nothing`)
 }
-for (const re of exclusions.MIRA_DENIED) {
-  check(re.test(doc), `${re} no longer occurs in the document — the denial check for it would pass vacuously; update MIRA_DENIED`)
+for (const re of exclusions.AMELIA_DENIED) {
+  check(re.test(doc), `${re} no longer occurs in the document — the denial check for it would pass vacuously; update AMELIA_DENIED`)
 }
 const results = [sections.answerReadSection({ section: "index" }), ...live.map((s) => sections.answerReadSection({ section: s.id }))]
 for (const r of results) {
   const body = JSON.stringify(r)
-  for (const re of exclusions.MIRA_DENIED) {
+  for (const re of exclusions.AMELIA_DENIED) {
     const m = body.match(re)
     check(!m, `read_section(${r.id ?? "index"}) carries "${m?.[0]}" — the Ideas Dashboard is reachable`)
   }
 }
 for (const p of vibe.offRailVibeProjects) {
-  check(exclusions.MIRA_EXCLUDED_SLUGS.includes(p.slug), `off-rail project ${p.slug} is not in MIRA_EXCLUDED_SLUGS — show_link would link it`)
+  check(exclusions.AMELIA_EXCLUDED_SLUGS.includes(p.slug), `off-rail project ${p.slug} is not in AMELIA_EXCLUDED_SLUGS — show_link would link it`)
   const own = live.find((s) => s.text.includes(`**Slug:** ${p.slug}`))
-  check(!own, `off-rail project ${p.slug} has a section Mira can read (${own?.id})`)
+  check(!own, `off-rail project ${p.slug} has a section Amelia can read (${own?.id})`)
 }
 // show_link, by behaviour: resolveLink with the site's real project list,
 // built the way app/(site)/layout.tsx builds it.
@@ -211,14 +211,14 @@ const hidden = [{ ...siteIndex[0], slug: "a-future-hidden-project", section: "of
 check(links.resolveLink("a-future-hidden-project", hidden) === null, "show_link links an off-rail project that is not on the excluded list")
 // The excluded list holds on its own: an excluded project moved ONTO the
 // rail is still refused.
-for (const slug of exclusions.MIRA_EXCLUDED_SLUGS) {
+for (const slug of exclusions.AMELIA_EXCLUDED_SLUGS) {
   const onRail = [{ ...siteIndex[0], slug, section: "work" }]
   check(links.resolveLink(slug, onRail) === null, `show_link("${slug}") resolves once the project is on the rail — the exclusion list is not consulted`)
   check(links.resolveLink(` ${slug.toUpperCase()} `, onRail) === null, `show_link refuses "${slug}" only in its exact spelling`)
 }
 const panelSrc = readFileSync("components/avatar/avatar-panel.tsx", "utf8")
 check(/resolveLink\(/.test(panelSrc) && !/projects\.find\(/.test(panelSrc), "the panel resolves show_link targets itself instead of through lib/avatar/links.ts resolveLink")
-check(!exclusions.MIRA_DENIED.some((re) => re.test(persona.reviewedText())), "the persona prompt or tools mention the Ideas Dashboard")
+check(!exclusions.AMELIA_DENIED.some((re) => re.test(persona.reviewedText())), "the persona prompt or tools mention the Ideas Dashboard")
 
 // ── 2. What Nuance will take ──────────────────────────────────────────────
 const nonAscii = (s) => [...new Set([...s].filter((c) => c.charCodeAt(0) > 127))]
@@ -268,6 +268,35 @@ for (const s of live) {
   check(!m, `section ${s.id}: "${m?.[0]}" reads like a phone number — Nuance ends a call on one in a tool result`)
 }
 
+// ── 7. She is Amelia, and says she is an AI ───────────────────────────────
+// Edwin, 22 Dec 2026: her name is Amelia ("mira" is only Nuance's id for the
+// face), and "Amelia is an AI, not Edwin." is one claim, in one wording,
+// stated twice — opening the consent notice and on screen through the call.
+{
+  const copy = await import("../lib/avatar/copy.ts")
+  const DISCLOSURE = "Amelia is an AI, not Edwin."
+  check(copy.AI_DISCLOSURE === DISCLOSURE, `AI_DISCLOSURE is ${JSON.stringify(copy.AI_DISCLOSURE)}, not the approved ${JSON.stringify(DISCLOSURE)}`)
+  check(copy.PRIVACY_NOTICE.startsWith(DISCLOSURE + " "), "the consent notice does not open with the AI disclosure")
+  check(copy.PRIVACY_NOTICE.split(DISCLOSURE).length === 2, "the consent notice states the AI disclosure more than once")
+  // Everything she says or the visitor reads names her Amelia, never the id.
+  const shown = { ...copy.LABELS, RESTING_LINE: copy.RESTING_LINE, PRIVACY_NOTICE: copy.PRIVACY_NOTICE, CRISIS_LINE: copy.CRISIS_LINE, OPENING_INSTRUCTION: copy.OPENING_INSTRUCTION, SYSTEM_PROMPT: persona.SYSTEM_PROMPT, reviewed: JSON.stringify({ ...JSON.parse(persona.reviewedText()), persona: undefined }) }
+  check(JSON.parse(persona.reviewedText()).persona === "mira", "the reviewed text no longer names Nuance's face id \"mira\" — PERSONA_ID stays (Edwin)")
+  for (const [k, v] of Object.entries(shown)) check(!/mira/i.test(v), `${k} says "Mira"`)
+  for (const k of ["RESTING_LINE", "CRISIS_LINE", "OPENING_INSTRUCTION", "SYSTEM_PROMPT"]) check(/\bAmelia\b/.test(shown[k]), `${k} does not name her Amelia`)
+  check(/\bAmelia\b/.test(copy.LABELS.open), "the open control does not name her Amelia")
+  // In the panel: rendered from the constant, inside the call, beside her
+  // video (in the side column) and not inside the video's frame.
+  const panel = readFileSync(join("components", "avatar", "avatar-panel.tsx"), "utf8")
+  const call = panel.slice(panel.indexOf("{inCall && ("))
+  const side = call.indexOf('className="avatar-side"'), frame = call.indexOf('className="avatar-video-frame"')
+  const uses = [...call.matchAll(/\{AI_DISCLOSURE\}/g)].map((m) => m.index)
+  check(panel.includes("{inCall && (") && uses.length === 1, `the call view renders {AI_DISCLOSURE} ${uses.length} times, not once`)
+  check(uses.length === 1 && side > 0 && uses[0] > side && uses[0] < call.indexOf('className="avatar-footer"'), "the in-call disclosure is not in the side column beside her video")
+  check(frame > 0 && side > frame, "the side column no longer follows the video frame — the disclosure's place is unchecked")
+  check(!/Amelia is an AI|not Edwin/.test(panel.replace(/\{\/\*[\s\S]*?\*\/\}|\/\/.*$/gm, "")), "the panel writes the disclosure out instead of using AI_DISCLOSURE")
+  check(panel.includes("{PRIVACY_NOTICE}"), "the consent screen does not render PRIVACY_NOTICE")
+}
+
 // ── Positive control: the gate can fail ──────────────────────────────────
 // A section list built from a doctored file must NOT pass 1b.
 {
@@ -279,7 +308,7 @@ for (const s of live) {
 if (problems.length) {
   console.error(`\ncheck:avatar — ${problems.length} problem(s)\n`)
   for (const p of problems) console.error(`  x ${p}`)
-  console.error(`\n  Mira's grounding has drifted from lib/edwin-context.md, or her prompt is one Nuance would refuse.\n`)
+  console.error(`\n  Amelia's grounding has drifted from lib/edwin-context.md, or her prompt is one Nuance would refuse.\n`)
   process.exit(1)
 }
 console.log(

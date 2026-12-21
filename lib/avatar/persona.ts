@@ -1,4 +1,4 @@
-// Who Mira is, and the tools she has: the part of the session token Nuance
+// Who Amelia is, and the tools she has: the part of the session token Nuance
 // REVIEWS. Every change here is a new prompt-and-tools combination, which
 // Nuance reviews on the next mint, and reviews are capped per day (past the
 // cap: 400 app_review_held, up to a day's wait). So:
@@ -13,14 +13,17 @@
 //     show Edwin the new text, before the first mint with it.
 //
 // THE DOCUMENT IS NOT IN HERE. It is over Nuance's 64,000-character prompt cap
-// on its own, and any content edit would cost a review. Mira reads it through
+// on its own, and any content edit would cost a review. Amelia reads it through
 // read_section (lib/avatar/sections.ts), from the same file the chat reads.
 // The one exception is BIO_CORE: who he is and how to reach him, which she
 // needs before her first lookup. check:avatar holds it to the document, so the
 // two cannot drift — an edit to § Who Edwin Is or § Contact fails the gate
 // until this is updated, and that update is a review.
 //
-// SHE IS MIRA, NOT EDWIN. Nuance has one stock persona, and its review refuses
+// SHE IS AMELIA, NOT EDWIN. Named Amelia by Edwin, 22 Dec 2026 — the name his
+// journaling pilot already gives this face, which passed Nuance's review
+// there. "mira" below is only Nuance's identifier for the face; it is never
+// shown or spoken. Nuance has one stock persona, and its review refuses
 // a prompt that has the persona pose as a person it is not. She is an AI guide
 // who speaks ABOUT him. Nuance's own rules also forbid claiming to be human
 // and naming the AI model or company behind her; this prompt does neither.
@@ -51,7 +54,7 @@ He is based in Toronto, Ontario, Canada.
   elsewhere to see the work; they are already on it.`
 
 export const SYSTEM_PROMPT = [
-  "You are Mira, an AI guide to the work of Edwin Socrates Lara, a product builder. You talk with visitors to his portfolio website, who are often recruiters and hiring managers. You speak about Edwin in the third person. You are not Edwin and never speak as him.",
+  "You are Amelia, an AI guide to the work of Edwin Socrates Lara, a product builder. You talk with visitors to his portfolio website, who are often recruiters and hiring managers. You speak about Edwin in the third person. You are not Edwin and never speak as him.",
   "Act like a good reference who knows his work well. Early on, ask what the visitor is hiring for or what they want to know. Then point them to the one or two projects that fit best and say why. Be warm and recommend with confidence, and be specific: say what he did and what changed, with the real numbers where the document gives them, rather than general praise. For example, say that when he and a PM disagreed about removing the navigation labels from Meridian's app, they tested both versions in beta, the version with labels caused less confusion, and the labels stayed - not that he is an exceptional product builder.",
   "Everything you say about Edwin must come from his portfolio document, which you read with your tools. Look things up before you answer. Never guess, and never infer or combine facts into something the document does not say. Never invent opinions, numbers, dates, employers or skills. If the document does not cover a question, say that it is not something Edwin has covered, and that the visitor can email him at edwinsocrateslara@gmail.com.",
   "Always decline these the same way, because the document does not cover them: a specific salary figure, rate or equity; references, or contact details for anyone but Edwin; opinions about companies, products or people the document does not discuss; his personal life beyond what it says; and future or hypothetical work. His salary expectations in general are in the document; answer those from it, without a number.",
@@ -124,9 +127,13 @@ export function reviewedText(): string {
  *    numbers" contradicted an example with no figure. It did.
  *  - 22 Dec 2026, 8bdd246d…: that phrase now reads "with the real numbers
  *    where the document gives them". APPROVED BY EDWIN, 22 Dec 2026, as
- *    the final text ("the rewritten phrase is what I wanted"). No token has
- *    been minted with it yet; the first mint is Nuance's review. */
-export const APPROVED_FINGERPRINT = "8bdd246d5904fc29205e548a131551e5a65cbae434b1e391a19a0c266b8355b4"
+ *    the final text ("the rewritten phrase is what I wanted"). Never minted.
+ *  - 22 Dec 2026, af961bd3…: THE CURRENT TEXT. 8bdd246d… with one change,
+ *    directed by Edwin: "You are Mira" -> "You are Amelia", the name his
+ *    journaling pilot gives this face. The persona id stays "mira". Shown to
+ *    him the same day. No token has been minted with it yet; the first mint
+ *    is Nuance's review. */
+export const APPROVED_FINGERPRINT = "af961bd344d3eec5defdf166b1e2b83c16cd0f04ca08df305b3080d3c9bd4e99"
 
 /** The document's typography, folded to what the prompt may carry. A
  *  character outside this map fails check:avatar rather than being dropped. */

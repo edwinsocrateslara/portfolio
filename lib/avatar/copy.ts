@@ -13,12 +13,20 @@
 // notice 19 Dec 2026, the other two 21 Dec, as drafted). The labels below
 // them are still proposals.
 
-/** APPROVED 21 Dec 2026. The one line at rest, beside the panel's open control. Has to say
+/** APPROVED 21 Dec 2026; name changed to Amelia by Edwin, 22 Dec. The one line at rest, beside the panel's open control. Has to say
  *  it is an AI before anyone interacts: Nuance API Developer Agreement
  *  §4.4(b)(i). */
-export const RESTING_LINE = "Ask Mira, an AI guide to Edwin's work, which projects fit your role."
+export const RESTING_LINE = "Ask Amelia, an AI guide to Edwin's work, which projects fit your role."
 
-/** APPROVED 19 Dec 2026. Shown after the first click, before anything is
+/** The one claim that she is an AI, in one wording, stated twice: it opens
+ *  the consent notice, and it stays on screen through the call, beside her
+ *  video (Edwin, 22 Dec 2026). Nuance API Developer Agreement §4.4(b)(i)
+ *  asks for it "clearly and conspicuously" within the app; Nuance's own label
+ *  in the video is undocumented and shrinks with her frame, so this is ours.
+ *  check:avatar holds both places to this constant. */
+export const AI_DISCLOSURE = "Amelia is an AI, not Edwin."
+
+/** APPROVED 19 Dec 2026; name changed to Amelia by Edwin, 22 Dec. Shown after the first click, before anything is
  *  sent anywhere. Facts behind it, Nuance API Developer Agreement v7
  *  (effective 17 Dec 2026):
  *  - §1.6/§1.10: "Developer Content" includes an end user's voice, face and
@@ -38,15 +46,16 @@ export const RESTING_LINE = "Ask Mira, an AI guide to Edwin's work, which projec
  *  sub-processors or the exceptions. Do not restore it.
  *  Ours: transcripts 90 days (caps.ts transcriptDays); a session is 170 s. */
 export const PRIVACY_NOTICE =
-  "Mira is an AI, not Edwin. When you start, your voice — and your camera, if you turn it on — goes to Nuance Labs, who run her. Their terms let them keep it for up to 60 days, or longer if a call is flagged for safety review or the law requires it. Text from the transcript, with anything that identifies you removed, they may keep indefinitely. Edwin keeps a written transcript for 90 days. Calls last up to 3 minutes."
+  AI_DISCLOSURE +
+  " When you start, your voice — and your camera, if you turn it on — goes to Nuance Labs, who run her. Their terms let them keep it for up to 60 days, or longer if a call is flagged for safety review or the law requires it. Text from the transcript, with anything that identifies you removed, they may keep indefinitely. Edwin keeps a written transcript for 90 days. Calls last up to 3 minutes."
 
-/** APPROVED 21 Dec 2026. Nuance requires a crisis line in the app itself (docs /safety).
+/** APPROVED 21 Dec 2026; name changed to Amelia by Edwin, 22 Dec. Nuance requires a crisis line in the app itself (docs /safety).
  *  Shown under the privacy notice and under a live call. */
-export const CRISIS_LINE = "Mira is not a crisis service. In Canada and the US, call or text 988. In an emergency, call 911."
+export const CRISIS_LINE = "Amelia is not a crisis service. In Canada and the US, call or text 988. In an emergency, call 911."
 
 /** Proposed labels. */
 export const LABELS = {
-  open: "Talk to Mira",
+  open: "Talk to Amelia",
   start: "Start",
   notNow: "Not now",
   camera: "Turn on my camera",
@@ -58,7 +67,7 @@ export const LABELS = {
   close: "Close",
   ended: "Call ended.",
   links: "Mentioned",
-  videoLabel: "Mira, an AI guide",
+  videoLabel: "Amelia, an AI guide",
   selfView: "Your camera",
 } as const
 
@@ -74,4 +83,4 @@ export const DOCUMENT_LINKS = {
  *  reviews (a response.create instruction, up to 2,000 characters), so it
  *  lives with the copy and can change without a review. */
 export const OPENING_INSTRUCTION =
-  "Greet the visitor in one or two sentences: say you are Mira, an AI guide to Edwin's work, and ask what they are hiring for or what they would like to know."
+  "Greet the visitor in one or two sentences: say you are Amelia, an AI guide to Edwin's work, and ask what they are hiring for or what they would like to know."

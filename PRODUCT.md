@@ -104,14 +104,14 @@ context but has no way to ask for one. So it is supplied, not discovered.
 - **Chat-first interaction is binding.** A direction that turns this into a
   scrolling page violates the product, not the aesthetic.
 - **The voice panel sits beside the chat, never in place of it** (19 December,
-  built behind `AVATAR_PANEL`, off until Edwin turns it on). Mira is an AI
+  built behind `AVATAR_PANEL`, off until Edwin turns it on). Amelia is an AI
   guide — Nuance's one stock persona, not Edwin — who acts as a reference:
   asks what a visitor is hiring for, recommends projects specifically, links
   them, and says nothing about Edwin that `lib/edwin-context.md` does not.
   A floating panel, bottom right, every route, dismissible, desktop only. Two
   sizes (20 December): a resting tile — one line, nothing playing, no SDK —
   and one working size it opens to, 640 x 360, holding consent and then the
-  call: Mira's video at its own ratio, the visitor's self-view beside it. Any
+  call: Amelia's video at its own ratio, the visitor's self-view beside it. Any
   failure hides it quietly. Caps and their reasons: `lib/avatar/caps.ts`;
   grounding: `lib/avatar/persona.ts`. Edwin's rulings, 21–22 December:
   - **She cannot find the Ideas Dashboard.** It is not visible on the site, so
@@ -119,7 +119,7 @@ context but has no way to ask for one. So it is supplied, not discovered.
     refuses it — by exclusion, not instruction (`lib/avatar/exclusions.ts`,
     held by check:avatar).
   - **What the open panel covers at 1440x900 is accepted** (22 December, after
-    seeing it mid-call). Mira leaves links behind and the visitor reads after
+    seeing it mid-call). Amelia leaves links behind and the visitor reads after
     the call; no new tabs, no third size. Measured over 43% of the pane's
     height: 57% of the résumé's text width, 60% of a thread's transcript, 21%
     of About's column; on the front door the headline and input stay clear
@@ -135,6 +135,13 @@ context but has no way to ask for one. So it is supplied, not discovered.
     a browser on any screen 900px tall or less, once its tabs and toolbar
     take their share. Supersedes the 21 December acceptance of the headline
     overlap.
+  - **She is Amelia** (22 December), the name Edwin's journaling pilot gives
+    the same Nuance face; `PERSONA_ID` stays `"mira"`, Nuance's id for it,
+    never shown or spoken. **"Amelia is an AI, not Edwin."** is one claim in
+    one wording, stated twice: it opens the consent notice and stays on
+    screen beside her video through the call (`AI_DISCLOSURE`, held by
+    check:avatar). Ours, because Nuance's own label in the video is
+    undocumented and shrinks with her frame.
   - **The store is Supabase**, which Edwin already runs, on a paid plan — so
     the free plan's pause after a quiet week, which would hide the panel,
     does not apply (`supabase/migrations/`, `lib/avatar/store.ts`).

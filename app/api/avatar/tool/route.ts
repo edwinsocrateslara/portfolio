@@ -1,4 +1,4 @@
-// Answers Mira's read_section calls from lib/edwin-context.md — the file the
+// Answers Amelia's read_section calls from lib/edwin-context.md — the file the
 // chat reads, through lib/avatar/sections.ts. The page relays each call here
 // and sends the result back to her. show_link is answered by the page itself.
 import { clientKey, rateLimit } from "@/lib/chat-request"
