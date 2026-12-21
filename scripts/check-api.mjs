@@ -493,7 +493,37 @@ await (async () => {
     expect("supabase: a non-number count is a StoreError, not NaN", await rejects(supabaseStore({ SUPABASE_URL: "https://x", SUPABASE_SECRET_KEY: "k" }, answer(200, "x")), (st) => st.incrBy("k", 1, 1)))
     expect("supabase: zdue that is not a list is a StoreError", await rejects(supabaseStore({ SUPABASE_URL: "https://x", SUPABASE_SECRET_KEY: "k" }, answer(200, {})), (st) => st.zdue("s", 1, 1)))
     expect("server: the panel's store is Supabase", /export const avatarStore = \(\) => supabaseStore\(\)/.test(readFileSync("lib/avatar/server.ts", "utf8")))
-    expect("cron: the daily sweep deletes what has expired", /store\.cleanup\(\)/.test(readFileSync("app/api/avatar/sweep/route.ts", "utf8")))
+    expect("cron: the daily sweep deletes what has expired", /store\.cleanup\(\)/.test(readFileSync("lib/avatar/caps.ts", "utf8")))
+  }
+
+  // ── The heartbeat: the free Supabase project pauses after a quiet week
+  //    (Edwin, 22 Dec 2026), so the daily sweep must query the store on
+  //    EVERY run, and say so when the store does not answer ──
+  {
+    const { dailySweep } = await import("../lib/avatar/caps.ts")
+    const counted = () => {
+      const m = memoryStore(() => DAY)
+      const calls = []
+      const store = Object.fromEntries(Object.entries(m.store).map(([k, f]) => [k, async (...a) => (calls.push(k), f(...a))]))
+      return { m, store, calls }
+    }
+    const quiet = counted()
+    const r1 = await dailySweep(quiet.store, fakeNuance(), DAY)
+    expect("heartbeat: a quiet day (nothing pending, nothing expired) still queries the store", r1.storeOk && quiet.calls.includes("cleanup"))
+    const nokey = counted()
+    const r2 = await dailySweep(nokey.store, null, DAY)
+    expect("heartbeat: no Nuance key still queries the store", r2.storeOk && nokey.calls.includes("cleanup"))
+    const down = counted()
+    down.m.state.down = true
+    const r3 = await dailySweep(down.store, fakeNuance(), DAY)
+    expect("heartbeat: a store that does not answer is reported, not swallowed", r3.storeOk === false)
+    const route = readFileSync("app/api/avatar/sweep/route.ts", "utf8")
+    expect("heartbeat: the route runs dailySweep", /dailySweep\(store,/.test(route))
+    expect("heartbeat: the route answers 503 when the store is down", /if \(!r\.storeOk\)[\s\S]{0,200}503/.test(route))
+    // Before the sweep runs, the handler may not consult Nuance at all — any
+    // early exit there would skip the heartbeat when the key is missing.
+    const pre = route.slice(route.indexOf("export async function GET"), route.indexOf("dailySweep(store,")).replace(/\/\/.*$/gm, "")
+    expect("heartbeat: nothing about Nuance can end the route before the store is queried", route.includes("export async function GET") && !/nuance/i.test(pre))
   }
 
   // ── Transcripts and their index expire together ──

@@ -304,6 +304,25 @@ export function toPairs(turns: TranscriptTurn[], startedAtMs: number): QA[] {
  *  hour; one still missing after 3 days, or that Nuance does not know, is
  *  dropped. 3 days of hourly retries bounds the pending set; it is not a
  *  claim about how long Nuance keeps anything. */
+/** The daily cron's work (/api/avatar/sweep). It is ALSO what keeps the
+ *  free Supabase project awake (Edwin, 22 Dec 2026): a free project pauses
+ *  after a week without database activity, stays paused until restored by
+ *  hand, and the panel is dark meanwhile. So the store is queried on EVERY
+ *  run — a quiet day with nothing to fetch included, and with no Nuance key
+ *  too — by cleanup(), a DELETE on both tables, which is the heartbeat. Its
+ *  failure is not swallowed: storeOk false makes the route answer 503, so a
+ *  run against a paused or unreachable store shows as failed in Vercel's
+ *  cron log. Nuance's parts may fail quietly; they retry tomorrow. */
+export async function dailySweep(store: Store, nuance: NuanceApi | null, now = Date.now()) {
+  if (nuance) await sweepOverlong(nuance, now).catch(() => {})
+  const saved = nuance ? await sweepTranscripts(store, nuance, now, 50).catch(() => 0) : 0
+  try {
+    return { storeOk: true, saved, removed: await store.cleanup() }
+  } catch {
+    return { storeOk: false, saved, removed: 0 }
+  }
+}
+
 export async function sweepTranscripts(store: Store, nuance: NuanceApi, now = Date.now(), limit = 10) {
   let saved = 0
   for (const member of await store.zdue(KEYS.pending, now, limit)) {

@@ -1,8 +1,8 @@
 // The daily cron (vercel.json): fetch transcripts that are due, end any
-// conversation that has run past the overlong bound, and delete what has
-// expired from the store. Vercel signs cron calls
-// with CRON_SECRET; anything else is refused.
-import { sweepOverlong, sweepTranscripts } from "@/lib/avatar/caps"
+// conversation that has run past the overlong bound, delete what has expired
+// — and keep the free Supabase project awake (dailySweep, lib/avatar/caps.ts).
+// Vercel signs cron calls with CRON_SECRET; anything else is refused.
+import { dailySweep } from "@/lib/avatar/caps"
 import { avatarEnabled, avatarNuance, avatarStore, json, notFound } from "@/lib/avatar/server"
 
 export const dynamic = "force-dynamic"
@@ -13,12 +13,13 @@ export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return notFound()
   const store = avatarStore()
-  const nuance = avatarNuance()
-  if (!store || !nuance) return json({ ok: false }, 503)
-  await sweepOverlong(nuance, Date.now()).catch(() => {})
-  const saved = await sweepTranscripts(store, nuance, Date.now(), 50).catch(() => 0)
-  // Postgres has no TTL: expired counters, tickets and 90-day transcripts are
-  // deleted here, once a day.
-  const removed = await store.cleanup().catch(() => 0)
-  return json({ ok: true, saved, removed })
+  // No store configured: nothing to keep awake, and a failed run says so.
+  if (!store) return json({ ok: false, store: "unconfigured" }, 503)
+  // A missing Nuance key does NOT skip the store: the heartbeat still runs.
+  const r = await dailySweep(store, avatarNuance(), Date.now())
+  if (!r.storeOk) {
+    console.error("avatar sweep: the Supabase store did not answer — paused or unreachable")
+    return json({ ok: false, store: "down", saved: r.saved }, 503)
+  }
+  return json({ ok: true, saved: r.saved, removed: r.removed })
 }

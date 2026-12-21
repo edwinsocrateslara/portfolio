@@ -142,9 +142,20 @@ context but has no way to ask for one. So it is supplied, not discovered.
     screen beside her video through the call (`AI_DISCLOSURE`, held by
     check:avatar). Ours, because Nuance's own label in the video is
     undocumented and shrinks with her frame.
-  - **The store is Supabase**, which Edwin already runs, on a paid plan — so
-    the free plan's pause after a quiet week, which would hide the panel,
-    does not apply (`supabase/migrations/`, `lib/avatar/store.ts`).
+  - **The store is a free Supabase project** (`portfolio-avatar`; Edwin, 22
+    December — replacing the paid plan recorded on 21 December), with its
+    risk accepted: a free project pauses after a week of low database
+    activity and does not wake on a request — Supabase documents only a
+    manual restore from the dashboard — until Edwin notices, the panel is dark. What keeps it
+    awake is the daily cron (`/api/avatar/sweep`), which queries the store on
+    every run, quiet days and a missing Nuance key included, and answers 503
+    when the store does not answer (`dailySweep`, held by check:api). Limits
+    of that: Supabase says "a few user requests to the database each day"
+    usually suffices and is "not a guarantee", and the cron makes about two
+    a day; and it runs only on a production deployment with `AVATAR_PANEL=on`
+    — until then, and whenever the flag is off, nothing keeps the project
+    awake. Supabase emails the project owner about a week before a pause and
+    again when it happens (`supabase/migrations/`, `lib/avatar/store.ts`).
 - **A URL addresses a thread, never a page.** Recorded 24 November, before
   routing was built, as the constraint that work is held to. Projects, the
   résumé, the deck and About get real URLs so they can be shared and found.
