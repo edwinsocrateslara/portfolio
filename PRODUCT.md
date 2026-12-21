@@ -113,18 +113,28 @@ context but has no way to ask for one. So it is supplied, not discovered.
   and one working size it opens to, 640 x 360, holding consent and then the
   call: Mira's video at its own ratio, the visitor's self-view beside it. Any
   failure hides it quietly. Caps and their reasons: `lib/avatar/caps.ts`;
-  grounding: `lib/avatar/persona.ts`. Edwin's rulings, 21 December:
+  grounding: `lib/avatar/persona.ts`. Edwin's rulings, 21–22 December:
   - **She cannot find the Ideas Dashboard.** It is not visible on the site, so
     its blocks are cut from what `read_section` serves and `show_link`
     refuses it — by exclusion, not instruction (`lib/avatar/exclusions.ts`,
     held by check:avatar).
-  - **What the open panel covers is accepted.** Mira leaves links behind and
-    the visitor reads after the call; no new tabs, no third size. Measured at
-    1440x900: 57% of the résumé's text width, 60% of a thread's transcript,
-    21% of About's column, each over 43% of the pane's height.
-  - **The headline overlap below 800px tall is accepted.** Clearing it would
-    shrink the panel to about 212px tall at 1280x600 — the thumbnail the
-    working size replaced. The arithmetic is in `globals.css`.
+  - **What the open panel covers at 1440x900 is accepted** (22 December, after
+    seeing it mid-call). Mira leaves links behind and the visitor reads after
+    the call; no new tabs, no third size. Measured over 43% of the pane's
+    height: 57% of the résumé's text width, 60% of a thread's transcript, 21%
+    of About's column; on the front door the headline and input stay clear
+    and all 4 chips are covered. (It was first accepted on "about 40%" of the
+    résumé — Claude's estimate from a screenshot, wrong.)
+  - **A height guard, because the front door at 1280x720 broke** — the
+    headline down to one word, the input and chips half covered. The panel is
+    offered only where opening it leaves the headline and input uncovered:
+    896px tall from 1064px wide, 976px below that, where the headline wraps
+    to 3 lines. Measured, not guessed: the input clears at exactly 896 and
+    973; 1280x800, which cleared the headline, still covered the input.
+    Consequence: a window shorter than that never sees the panel — including
+    a browser on any screen 900px tall or less, once its tabs and toolbar
+    take their share. Supersedes the 21 December acceptance of the headline
+    overlap.
   - **The store is Supabase**, which Edwin already runs, on a paid plan — so
     the free plan's pause after a quiet week, which would hide the panel,
     does not apply (`supabase/migrations/`, `lib/avatar/store.ts`).

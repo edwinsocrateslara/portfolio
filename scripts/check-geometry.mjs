@@ -112,15 +112,22 @@ const CASES = [
   { surface: "front-door", a: "[data-avatar-panel]", b: "textarea", rel: "no-overlap", skipIfMissing: true },
   { surface: "front-door", a: "[data-avatar-panel]", b: ".sampler", rel: "no-overlap", skipIfMissing: true },
   { surface: "meridian-reveal", a: "[data-avatar-panel]", b: "textarea", rel: "no-overlap", skipIfMissing: true },
-  // OPEN, at the sizes these were measured at (20 Dec 2026). `at` runs a row
-  // at its own window sizes instead of WIDTHS. Never under the header, down
-  // to a 480-tall window (it caps and scrolls inside). Clear of the
-  // headline only from 800 tall: below that it covers part of it, measured
-  // and accepted as a cost of a video big enough to see — so the headline
-  // rows sit at the sizes where it holds, and any change that pushes it
-  // further up the page fails them.
-  { surface: "voice-open", a: "[data-avatar-panel]", b: "header", rel: "no-overlap", skipIfMissing: true, at: [[1440, 1000], [1280, 720], [1280, 480]] },
-  { surface: "voice-open", a: "[data-avatar-panel]", b: "h1", rel: "no-overlap", skipIfMissing: true, at: [[1440, 900], [1280, 800]] },
+  // OPEN, at its own window sizes (`at` runs a row there instead of WIDTHS).
+  // THE HEIGHT GUARD (Edwin, 22 Dec 2026): the panel is offered only where
+  // opening it leaves the front door's headline and input uncovered — 896
+  // tall from 1064 wide, 976 below (avatar-panel.tsx OFFERED). So at each
+  // edge it must clear both, and one pixel under each edge it must not be
+  // there at all. The chips are NOT held: at 1440x900 the open panel covers
+  // all 4, and Edwin accepted that.
+  ...[[1064, 896], [1280, 896], [1440, 900], [1920, 1080], [901, 976], [1063, 976]].flatMap((at) => [
+    { surface: "voice-open", a: "[data-avatar-panel]", b: "h1", rel: "no-overlap", skipIfMissing: true, at: [at] },
+    { surface: "voice-open", a: "[data-avatar-panel]", b: "textarea", rel: "no-overlap", skipIfMissing: true, at: [at] },
+  ]),
+  { surface: "voice-open", a: "[data-avatar-panel]", b: "header", rel: "no-overlap", skipIfMissing: true, at: [[1440, 1000]] },
+  { surface: "voice-open", a: "[data-avatar-panel]", rel: "absent", at: [[1280, 895], [1440, 800], [1280, 720], [1063, 975], [901, 975]] },
+  // And AT each edge it must be there — or a threshold set too high would
+  // pass every row above by skipping them.
+  { surface: "voice-open", a: "[data-avatar-panel]", rel: "present", at: [[1064, 896], [1280, 896], [901, 976], [1063, 976]] },
 ]
 
 // ── LISTED, NOT BUILT ─────────────────────────────────────────────────────
@@ -169,6 +176,9 @@ const MEASURE = (a, b) => `(() => {
 })()`
 
 const { send, evalJS, sleep, close } = await connect()
+// Whether the voice panel is on in the server under test: its status route
+// answers 404 when AVATAR_PANEL is off.
+const AVATAR_ON = (await fetch("http://localhost:3200/api/avatar/status").catch(() => null))?.status === 200
 const problems = []
 let ran = 0
 let skipped = 0
@@ -213,6 +223,25 @@ for (const [W, H, c] of RUNS) {
     await evalJS(`(()=>{const sc=document.querySelector('.pane-scroll');if(sc)sc.scrollTop=sc.scrollHeight;return 1})()`)
     await sleep(600)
 
+    if (c.rel === "present") {
+      const label = `${String(W).padStart(4)}x${H} ${c.surface.padEnd(18)} ${c.a} present`
+      if (!AVATAR_ON) { skipped++; console.log(`  skip  ${label}  (AVATAR_PANEL is off)`); continue }
+      const present = await evalJS(`[...document.querySelectorAll(${JSON.stringify(c.a)})].some((e) => e.getBoundingClientRect().width > 0)`)
+      ran++
+      if (!present) { problems.push(`${label} — it is not shown here`); console.log(`  FAIL  ${label}`) }
+      else console.log(`  ok    ${label}`)
+      continue
+    }
+    if (c.rel === "absent") {
+      // Not offered at this size: no panel at all. (With the flag off there
+      // is never one, so this passes vacuously — like skipIfMissing.)
+      const present = await evalJS(`[...document.querySelectorAll(${JSON.stringify(c.a)})].some((e) => e.getBoundingClientRect().width > 0)`)
+      const label = `${String(W).padStart(4)}x${H} ${c.surface.padEnd(18)} ${c.a} absent`
+      ran++
+      if (present) { problems.push(`${label} — it is shown here`); console.log(`  FAIL  ${label}`) }
+      else console.log(`  ok    ${label}`)
+      continue
+    }
     const res = JSON.parse(await evalJS(MEASURE(c.a, c.b)))
     const label = `${String(W).padStart(4)}${c.at ? "x" + H : ""} ${c.surface.padEnd(18)} ${c.a} vs ${c.b}`
 

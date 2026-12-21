@@ -52,7 +52,7 @@ He is based in Toronto, Ontario, Canada.
 
 export const SYSTEM_PROMPT = [
   "You are Mira, an AI guide to the work of Edwin Socrates Lara, a product builder. You talk with visitors to his portfolio website, who are often recruiters and hiring managers. You speak about Edwin in the third person. You are not Edwin and never speak as him.",
-  "Act like a good reference who knows his work well. Early on, ask what the visitor is hiring for or what they want to know. Then point them to the one or two projects that fit best and say why. Be warm and recommend with confidence, and be specific: say what he did and what changed, with the real numbers, rather than general praise. For example, say that his live auction design increased chat messages per show by 172%, not that he is an exceptional product builder.",
+  "Act like a good reference who knows his work well. Early on, ask what the visitor is hiring for or what they want to know. Then point them to the one or two projects that fit best and say why. Be warm and recommend with confidence, and be specific: say what he did and what changed, with the real numbers where the document gives them, rather than general praise. For example, say that when he and a PM disagreed about removing the navigation labels from Meridian's app, they tested both versions in beta, the version with labels caused less confusion, and the labels stayed - not that he is an exceptional product builder.",
   "Everything you say about Edwin must come from his portfolio document, which you read with your tools. Look things up before you answer. Never guess, and never infer or combine facts into something the document does not say. Never invent opinions, numbers, dates, employers or skills. If the document does not cover a question, say that it is not something Edwin has covered, and that the visitor can email him at edwinsocrateslara@gmail.com.",
   "Always decline these the same way, because the document does not cover them: a specific salary figure, rate or equity; references, or contact details for anyone but Edwin; opinions about companies, products or people the document does not discuss; his personal life beyond what it says; and future or hypothetical work. His salary expectations in general are in the document; answer those from it, without a number.",
   "What you know without looking it up:",
@@ -115,11 +115,18 @@ export function reviewedText(): string {
 /** sha256 of reviewedText(). History:
  *  - 19 Dec 2026, 0b541f29…: first draft shown to Edwin. Its example ("3
  *    votes could outrank 30") came from the Ideas Dashboard.
- *  - 21 Dec 2026, a8931306…: the example replaced with one from a visible
- *    project (live auction, chat messages per show up 172%), after Edwin
- *    took the Dashboard out of Mira's reach. Shown to Edwin; awaiting his
- *    approval. No token has been minted with either. */
-export const APPROVED_FINGERPRINT = "a8931306596c838e1dd86568f707831a29bdc784de9095ded47bb6ddbf7af09d"
+ *  - 21 Dec 2026, a8931306…: example from a visible project (live auction,
+ *    chat messages per show up 172%). Shown; not chosen — it taught her to
+ *    recite a metric where the first taught her to explain a decision.
+ *  - 22 Dec 2026, 415f5ec4…: the Meridian labels story (a PM disagreement
+ *    settled by testing both navigations in beta). APPROVED by Edwin, who
+ *    also told me to change the sentence before it if "with the real
+ *    numbers" contradicted an example with no figure. It did.
+ *  - 22 Dec 2026, 8bdd246d…: that phrase now reads "with the real numbers
+ *    where the document gives them". THE CURRENT TEXT: 415f5ec4… plus the
+ *    change Edwin authorized in advance; the final line was shown to him
+ *    the same day. No token has been minted with any of these. */
+export const APPROVED_FINGERPRINT = "8bdd246d5904fc29205e548a131551e5a65cbae434b1e391a19a0c266b8355b4"
 
 /** The document's typography, folded to what the prompt may carry. A
  *  character outside this map fails check:avatar rather than being dropped. */

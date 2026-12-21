@@ -3392,11 +3392,15 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
    column with the self-view, her words and the links — and because a short
    panel reaches less far up the page.
 
-   WHAT IT COVERS WHILE OPEN IS ACCEPTED (Edwin, 21 Dec 2026): Mira leaves
-   links behind and the visitor reads after the call — no new tabs, no
-   third size. Measured open at 1440x900, over 43% of the pane's height:
-   57% of the résumé's text width, 60% of a thread's transcript, 21% of
-   About's column; at 1280x720, 71% of the front door's input.
+   WHAT IT COVERS WHILE OPEN, AT 1440x900, IS ACCEPTED (Edwin, 22 Dec 2026,
+   after seeing it mid-call): Mira leaves links behind and the visitor reads
+   after the call — no new tabs, no third size. Measured open, over 43% of
+   the pane's height: 57% of the résumé's text width, 60% of a thread's
+   transcript, 21% of About's column; on the front door, the headline and
+   input clear (by 3px) and all 4 chips covered. (21 Dec this was accepted
+   on "about 40%" of the résumé — an estimate, wrong; 57% is measured.)
+   The front door at 1280x720 was NOT accepted — headline down to one word,
+   71% of the input covered — and is why the height guard exists.
 
    THE VIDEO IS NEVER CROPPED: its frame takes the video's own ratio (set by
    the component from the stream), there is no radius on it, and nothing is
@@ -3432,7 +3436,12 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
   /* MEASURED, NOT ASSUMED (20 Dec 2026, consent state, before this cap):
      at 1280x520 the panel ran 2px under the header, at 1280x480 42px. So
      on a window too short for 360, it stops a space below the header and
-     scrolls inside; Mira's frame re-fits to what is left.
+     scrolls inside; Mira's frame re-fits to what is left. Since the height
+     guard (below), the panel is never OFFERED on such a window — this cap
+     now serves a window that shrinks during a call.
+     SUPERSEDED 22 Dec by the height guard below, which stops the panel
+     being offered at all where it would cover the headline or the input.
+     The record that led there:
      THE HEADLINE OVERLAP BELOW 800 TALL IS ACCEPTED (Edwin, 21 Dec 2026).
      Measured with the panel open: 1024x768 72px, 1366x768 14px, 1280x720
      50px, 1280x600 all of it; none at 1280x800 and taller. It cannot be
@@ -3444,6 +3453,16 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
      check:geometry holds the sizes where it does clear (900 and 800 tall). */
   max-height: calc(100dvh - var(--header-h) - var(--avatar-bottom) - var(--space-8));
   overflow-y: auto;
+}
+/* THE HEIGHT GUARD (Edwin, 22 Dec 2026). The resting tile is offered only
+   where opening the panel leaves the front door's headline and input
+   uncovered: 896 tall from 1064 wide (headline on 2 lines), 976 tall below
+   that (3 lines). Measured, with the reasons, at OFFERED in
+   avatar-panel.tsx, which this must match. Only the resting tile: a call
+   the visitor already started is not hidden by a resize. */
+.avatar-panel[data-size="rest"] { display: none; }
+@media (min-width: 1064px) and (min-height: 896px), (min-width: 901px) and (min-height: 976px) {
+  .avatar-panel[data-size="rest"] { display: flex; }
 }
 @media (max-width: 900px) {
   .avatar-panel { display: none; }

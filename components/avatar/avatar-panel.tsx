@@ -50,7 +50,9 @@ import {
 import { resolveLink, type Surfaced } from "@/lib/avatar/links"
 import { createLive, type Live } from "./live"
 
-type State = "checking" | "hidden" | "rest" | "consent" | "starting" | "live" | "ended"
+/** "away": not offered at this window size (see OFFERED); comes back if the
+ *  window grows. "hidden": refused, failed or dismissed — for the visit. */
+type State = "checking" | "away" | "hidden" | "rest" | "consent" | "starting" | "live" | "ended"
 
 
 /** Mira's frame before her first video frame arrives. 1:1 is an assumption,
@@ -70,7 +72,16 @@ const GAP = 16
 const ratioOf = (v: HTMLVideoElement) => (v.videoWidth > 0 && v.videoHeight > 0 ? v.videoWidth / v.videoHeight : null)
 
 const DISMISSED = "avatar-panel-dismissed"
-const DESKTOP = "(min-width: 901px)"
+/** Where the panel is OFFERED (Edwin, 22 Dec 2026): only on windows where
+ *  opening it leaves the front door's headline AND input uncovered. Measured
+ *  on the built site with the panel open — the input clears at exactly 896
+ *  tall where the headline sets in 2 lines (1064 wide and up), and at 973
+ *  where it wraps to 3 (901–1063 wide), rounded to the grid as 976. Below
+ *  that, at 1280x720, the headline was down to one word and the input and
+ *  chips half covered. Kept in step with the @media block in globals.css;
+ *  check:geometry holds both edges. */
+const OFFERED = "(min-width: 1064px) and (min-height: 896px), (min-width: 901px) and (min-height: 976px)"
+const PHONE = "(max-width: 900px)"
 
 export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[] }) {
   const [state, setState] = useState<State>("checking")
@@ -95,20 +106,47 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
   const captionRef = useRef<HTMLParagraphElement>(null)
   const captionClosed = useRef(true)
 
-  // Whether to appear at all: once per visit (the shell persists across
-  // routes, so this runs once), and never on a phone-sized window.
+  const stateRef = useRef<State>(state)
   useEffect(() => {
-    if (!window.matchMedia(DESKTOP).matches || sessionStorage.getItem(DISMISSED)) {
+    stateRef.current = state
+  }, [state])
+
+  // Whether to appear at all. The shell persists across routes, so this runs
+  // once per visit. The server is asked only when the window is big enough
+  // to offer the panel; a window that grows into OFFERED gets it then, one
+  // that shrinks out of it loses the resting tile. A call already running
+  // is NOT ended by a resize — the visitor started it; the working size caps
+  // itself under the header instead.
+  useEffect(() => {
+    if (sessionStorage.getItem(DISMISSED)) {
       setState("hidden")
       return
     }
+    const offered = window.matchMedia(OFFERED)
     let cancelled = false
-    fetch("/api/avatar/status", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : { available: false }))
-      .then((d: { available?: boolean }) => !cancelled && setState(d.available ? "rest" : "hidden"))
-      .catch(() => !cancelled && setState("hidden"))
+    let available: boolean | null = null
+    const ask = () => {
+      if (available !== null) return setState(available ? "rest" : "hidden")
+      setState("checking")
+      fetch("/api/avatar/status", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : { available: false }))
+        .then((d: { available?: boolean }) => {
+          available = d.available === true
+          if (!cancelled) setState(available ? "rest" : "hidden")
+        })
+        .catch(() => !cancelled && setState("hidden"))
+    }
+    const onSize = () => {
+      const now = stateRef.current
+      if (offered.matches && now === "away") ask()
+      else if (!offered.matches && now === "rest") setState("away")
+    }
+    if (offered.matches) ask()
+    else setState("away")
+    offered.addEventListener("change", onSize)
     return () => {
       cancelled = true
+      offered.removeEventListener("change", onSize)
     }
   }, [])
 
@@ -146,6 +184,17 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
     window.addEventListener("pagehide", onHide)
     return () => window.removeEventListener("pagehide", onHide)
   }, [report])
+
+  // Down to phone width mid-call, the shell's breakpoint hides the panel.
+  // A hidden panel with a live microphone is worse than an ended call.
+  useEffect(() => {
+    const phone = window.matchMedia(PHONE)
+    const onPhone = () => {
+      if (phone.matches && liveRef.current && !endedRef.current) finish("hidden")
+    }
+    phone.addEventListener("change", onPhone)
+    return () => phone.removeEventListener("change", onPhone)
+  }, [finish])
 
   const resolve = useCallback((raw: unknown) => resolveLink(raw, projects), [projects])
 
@@ -306,7 +355,7 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
     setState("hidden")
   }, [])
 
-  if (state === "checking" || state === "hidden") return null
+  if (state === "checking" || state === "hidden" || state === "away") return null
 
   const size = state === "rest" ? "rest" : "work"
   const linkList = links.length > 0 && (
