@@ -42,17 +42,16 @@ import type { ToolCall, ToolOutput } from "@nuancelabs/js-sdk"
 import type { ProjectIndexEntry } from "@/lib/project-index"
 import {
   CRISIS_LINE,
-  DOCUMENT_LINKS,
   LABELS,
   OPENING_INSTRUCTION,
   PRIVACY_NOTICE,
   RESTING_LINE,
 } from "@/lib/avatar/copy"
+import { resolveLink, type Surfaced } from "@/lib/avatar/links"
 import { createLive, type Live } from "./live"
 
 type State = "checking" | "hidden" | "rest" | "consent" | "starting" | "live" | "ended"
 
-type Surfaced = { key: string; label: string; href?: string; slug?: string }
 
 /** Mira's frame before her first video frame arrives. 1:1 is an assumption,
  *  not a fact: it is the shape that is wrong by least whether she turns out
@@ -73,15 +72,7 @@ const ratioOf = (v: HTMLVideoElement) => (v.videoWidth > 0 && v.videoHeight > 0 
 const DISMISSED = "avatar-panel-dismissed"
 const DESKTOP = "(min-width: 901px)"
 
-export default function AvatarPanel({
-  projects,
-  onOpenProject,
-}: {
-  projects: ProjectIndexEntry[]
-  /** Opens a project that has no URL (the off-rail one) the way the shell
-   *  does: its thread, in place. */
-  onOpenProject: (slug: string) => void
-}) {
+export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[] }) {
   const [state, setState] = useState<State>("checking")
   const [camera, setCamera] = useState(false)
   const [muted, setMuted] = useState(false)
@@ -156,25 +147,7 @@ export default function AvatarPanel({
     return () => window.removeEventListener("pagehide", onHide)
   }, [report])
 
-  const resolve = useCallback(
-    (raw: unknown): Surfaced | null => {
-      const target = typeof raw === "string" ? raw.trim().toLowerCase() : ""
-      if (target in DOCUMENT_LINKS) {
-        const d = DOCUMENT_LINKS[target as keyof typeof DOCUMENT_LINKS]
-        return { key: target, label: d.label, href: d.href }
-      }
-      const p = projects.find((x) => x.slug === target)
-      if (!p) return null
-      // Client and title, as the document heads the project: "Meridian —
-      // Mobile Banking Redesign". The title alone can be a fragment ("built
-      // at FutureFit AI").
-      const label = `${p.client} — ${p.projectTitle}`
-      return p.section === "off-rail"
-        ? { key: p.slug, label, slug: p.slug }
-        : { key: p.slug, label, href: `/work/${p.slug}` }
-    },
-    [projects]
-  )
+  const resolve = useCallback((raw: unknown) => resolveLink(raw, projects), [projects])
 
   const answer = useCallback(
     async (live: Live, call: ToolCall) => {
@@ -339,17 +312,11 @@ export default function AvatarPanel({
   const linkList = links.length > 0 && (
     <nav className="avatar-links" aria-label={LABELS.links}>
       <p className="type-label avatar-links-label">{LABELS.links}</p>
-      {links.map((l) =>
-        l.href ? (
-          <Link key={l.key} href={l.href} className="type-caption avatar-link">
-            {l.label}
-          </Link>
-        ) : (
-          <button key={l.key} type="button" className="type-caption avatar-link" onClick={() => onOpenProject(l.slug!)}>
-            {l.label}
-          </button>
-        )
-      )}
+      {links.map((l) => (
+        <Link key={l.key} href={l.href} className="type-caption avatar-link">
+          {l.label}
+        </Link>
+      ))}
     </nav>
   )
 

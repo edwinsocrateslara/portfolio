@@ -323,7 +323,8 @@ export async function sweepTranscripts(store: Store, nuance: NuanceApi, now = Da
     }
     const record = { id, startedAt: new Date(startedAt).toISOString(), pairs: toPairs(tr.turns, startedAt) }
     await store.set(KEYS.transcript(id), JSON.stringify(record), AVATAR_CAPS.transcriptDays * 86_400)
-    await store.zadd(KEYS.index, startedAt, id)
+    // The index entry expires with the transcript it points to.
+    await store.zadd(KEYS.index, startedAt, id, AVATAR_CAPS.transcriptDays * 86_400)
     await store.zrem(KEYS.pending, member)
     saved++
   }

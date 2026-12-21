@@ -11,11 +11,17 @@
 // neither: up to 24,000 characters, unreviewed. So the prompt stays small and
 // static, and the document arrives one section at a time.
 //
+// MINUS WHAT IS NOT ON THE SITE. The Ideas Dashboard's blocks are cut out
+// before the document is split (lib/avatar/exclusions.ts), so they leave
+// their parent sections too. Everything served is still a verbatim slice of
+// the file; there is just less of it.
+//
 // Imported by scripts/check-avatar.mjs under type-stripping
 // (scripts/ts-extensionless.mjs), so: relative imports, no parameter
 // properties, no enums.
 import { readFileSync } from "fs"
 import { join } from "path"
+import { withoutExcluded } from "./exclusions"
 
 
 /** Under Nuance's 24,000-character tool-result limit with room to spare;
@@ -81,7 +87,7 @@ export function loadSections(): Section[] {
   // LITERAL ARGUMENTS, the same call the chat route makes, and check:avatar
   // asserts both. Not a spread constant: Turbopack cannot see through one,
   // warned, and traced the whole project into this route.
-  if (!cache) cache = sectionsFrom(readFileSync(join(process.cwd(), "lib", "edwin-context.md"), "utf8"))
+  if (!cache) cache = sectionsFrom(withoutExcluded(readFileSync(join(process.cwd(), "lib", "edwin-context.md"), "utf8")))
   return cache
 }
 

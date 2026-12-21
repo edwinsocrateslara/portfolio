@@ -456,9 +456,61 @@ await (async () => {
       { role: "assistant", content: "Hi, I'm Mira.", start: 0, end: 1 },
       { role: "user", content: "What did he build", start: 2, end: 3 },
       { role: "user", content: "at FutureFit?", start: 3, end: 4 },
-      { role: "assistant", content: "An ideas dashboard.", start: 5, end: 6 },
+      { role: "assistant", content: "A career path tool.", start: 5, end: 6 },
     ], DAY)
-    expect("transcript: question, answer, timestamp", pairs.length === 2 && pairs[1].question === "What did he build at FutureFit?" && pairs[1].answer === "An ideas dashboard." && pairs[1].at === new Date(DAY + 2000).toISOString(), JSON.stringify(pairs))
+    expect("transcript: question, answer, timestamp", pairs.length === 2 && pairs[1].question === "What did he build at FutureFit?" && pairs[1].answer === "A career path tool." && pairs[1].at === new Date(DAY + 2000).toISOString(), JSON.stringify(pairs))
+  }
+
+  // ── The Supabase adapter: what it sends, and that it fails closed ──
+  // Against a fake fetch that records each call. The SQL behind it is tested
+  // against a real Postgres + PostgREST by scripts/test-avatar-store.mjs
+  // (needs Docker; not part of the build).
+  {
+    const { supabaseStore, StoreError } = await import("../lib/avatar/store.ts")
+    const calls = []
+    const answer = (status, body) => async (url, init) => {
+      calls.push({ url, init })
+      return new Response(body === undefined ? null : JSON.stringify(body), { status })
+    }
+    expect("supabase: no URL or key, no store", supabaseStore({}, answer(200, 1)) === null && supabaseStore({ SUPABASE_URL: "https://x.supabase.co" }, answer(200, 1)) === null)
+    const sb = supabaseStore({ SUPABASE_URL: "https://x.supabase.co/", SUPABASE_SECRET_KEY: "sb_secret_abc" }, answer(200, 3))
+    const n = await sb.incrBy("avatar:ip:d:k", 1, 172800)
+    const c = calls.at(-1)
+    expect("supabase: incrBy calls avatar_incr over REST", n === 3 && c.url === "https://x.supabase.co/rest/v1/rpc/avatar_incr" && c.init.method === "POST", c.url)
+    expect("supabase: with its arguments", JSON.stringify(JSON.parse(c.init.body)) === JSON.stringify({ p_key: "avatar:ip:d:k", p_by: 1, p_ttl: 172800 }), c.init.body)
+    expect("supabase: a new secret key goes in apikey only", c.init.headers.apikey === "sb_secret_abc" && !("Authorization" in c.init.headers))
+    const legacy = supabaseStore({ SUPABASE_URL: "https://x.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "eyJabc" }, answer(200, 1))
+    await legacy.incrBy("k", 1, 1)
+    expect("supabase: a legacy JWT key also goes in Authorization", calls.at(-1).init.headers.Authorization === "Bearer eyJabc")
+    const voidOk = supabaseStore({ SUPABASE_URL: "https://x", SUPABASE_SECRET_KEY: "k" }, answer(204))
+    let voidFine = true
+    try { await voidOk.set("k", "v", 60); await voidOk.zadd("s", 1, "m", 60) } catch { voidFine = false }
+    expect("supabase: a void function's empty 204 is success", voidFine)
+    expect("supabase: zadd passes its expiry", JSON.parse(calls.at(-1).init.body).p_ttl === 60)
+    const rejects = async (store, op) => { try { await op(store); return false } catch (e) { return e instanceof StoreError } }
+    expect("supabase: an error status is a StoreError", await rejects(supabaseStore({ SUPABASE_URL: "https://x", SUPABASE_SECRET_KEY: "k" }, answer(500, { message: "x" })), (st) => st.get("k")))
+    expect("supabase: unreachable is a StoreError", await rejects(supabaseStore({ SUPABASE_URL: "https://x", SUPABASE_SECRET_KEY: "k" }, async () => { throw new TypeError("fetch failed") }), (st) => st.incrBy("k", 1, 1)))
+    expect("supabase: a non-number count is a StoreError, not NaN", await rejects(supabaseStore({ SUPABASE_URL: "https://x", SUPABASE_SECRET_KEY: "k" }, answer(200, "x")), (st) => st.incrBy("k", 1, 1)))
+    expect("supabase: zdue that is not a list is a StoreError", await rejects(supabaseStore({ SUPABASE_URL: "https://x", SUPABASE_SECRET_KEY: "k" }, answer(200, {})), (st) => st.zdue("s", 1, 1)))
+    expect("server: the panel's store is Supabase", /export const avatarStore = \(\) => supabaseStore\(\)/.test(readFileSync("lib/avatar/server.ts", "utf8")))
+    expect("cron: the daily sweep deletes what has expired", /store\.cleanup\(\)/.test(readFileSync("app/api/avatar/sweep/route.ts", "utf8")))
+  }
+
+  // ── Transcripts and their index expire together ──
+  {
+    let now = DAY
+    const m = memoryStore(() => now)
+    const { sweepTranscripts } = await import("../lib/avatar/caps.ts")
+    const id = "11111111-1111-4111-8111-111111111111"
+    await m.store.zadd(KEYS.pending, DAY, `${id}|${DAY}`)
+    const nuance = { ...fakeNuance(), transcript: async () => ({ turns: [{ role: "assistant", content: "Hi", start: 0, end: 1 }] }) }
+    await sweepTranscripts(m.store, nuance, DAY)
+    expect("transcript: saved, and indexed", (await m.store.get(KEYS.transcript(id))) !== null && (await m.store.zdue(KEYS.index, Infinity, 10)).includes(id))
+    now = DAY + (CAPS.transcriptDays * 86_400 + 1) * 1000
+    // Cleanup first: the memory store's get() would drop the key itself.
+    expect("cleanup: deletes the transcript and its index entry", (await m.store.cleanup()) === 2 && m.kv.size === 0)
+    expect("transcript: gone after 90 days", (await m.store.get(KEYS.transcript(id))) === null)
+    expect("transcript: its index entry with it", !(await m.store.zdue(KEYS.index, Infinity, 10)).includes(id))
   }
 
   // ── The wiring: the route uses admit, and the cap reaches Nuance ──
@@ -485,5 +537,5 @@ if (problems.length) {
 }
 console.log(
   `check:api — PASS, ${ran} cases: roles, non-text parts, shape, size caps, rebuild, ` +
-  `body reader, rate limiter, client key, model pinning; avatar caps: session, per-IP, daily budget, balance, slots, store, retired persona, overlong sweep, tickets, wiring`
+  `body reader, rate limiter, client key, model pinning; avatar caps: session, per-IP, daily budget, balance, slots, store, retired persona, overlong sweep, tickets, Supabase adapter, transcript expiry, wiring`
 )

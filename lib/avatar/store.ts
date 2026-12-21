@@ -1,6 +1,14 @@
-// The shared store: Upstash Redis through Vercel's marketplace, spoken to over
-// its REST API with fetch — no client library, because six commands do not
-// earn a dependency.
+// The shared store: a Supabase Postgres, spoken to through its REST API
+// (/rest/v1/rpc/...) with fetch — no client library, because eight calls do
+// not earn a dependency, and no Postgres connection, so serverless has
+// nothing to pool. The tables and functions are
+// supabase/migrations/20261221000000_avatar_store.sql.
+//
+// SUPABASE, NOT UPSTASH (Edwin, 21 December 2026): he already runs Supabase
+// and would rather not add a service. His account is on a PAID plan, so the
+// free plan's pause-after-a-quiet-week does not apply — that pause would
+// have taken the store down and hidden the panel, and it is why the choice
+// is safe. If the project ever moves to a free plan, that risk returns.
 //
 // WHY A SHARED STORE AT ALL. The chat's limiter (lib/chat-request.ts) is an
 // in-process bucket: each serverless instance keeps its own, which is fine for
@@ -10,8 +18,8 @@
 // FAILS CLOSED. Every caller treats a store error as "no session": a budget
 // that cannot be read is not a budget that has room.
 //
-// Env: Vercel's Upstash integration sets KV_REST_API_URL / KV_REST_API_TOKEN;
-// a direct Upstash database sets UPSTASH_REDIS_REST_URL / _TOKEN. Either.
+// Env: SUPABASE_URL, and SUPABASE_SECRET_KEY (a new-style sb_secret_ key) or
+// SUPABASE_SERVICE_ROLE_KEY (a legacy JWT). Server-only: never NEXT_PUBLIC_.
 
 export interface Store {
   /** INCRBY, creating the key with a TTL if it did not exist. Returns the new value. */
@@ -19,10 +27,14 @@ export interface Store {
   get(key: string): Promise<string | null>
   set(key: string, value: string, ttlSeconds: number): Promise<void>
   del(key: string): Promise<void>
-  zadd(key: string, score: number, member: string): Promise<void>
+  /** With ttlSeconds, the member leaves the set when it expires. */
+  zadd(key: string, score: number, member: string, ttlSeconds?: number): Promise<void>
   /** Members with score <= max, lowest first, at most `limit`. */
   zdue(key: string, max: number, limit: number): Promise<string[]>
   zrem(key: string, member: string): Promise<void>
+  /** Deletes what has expired; returns how many entries went. Reads already
+   *  ignore expired entries — this is housekeeping. */
+  cleanup(): Promise<number>
 }
 
 export class StoreError extends Error {
@@ -32,23 +44,25 @@ export class StoreError extends Error {
   }
 }
 
-type Cmd = (string | number)[]
-
-export function upstashStore(
+export function supabaseStore(
   env: Record<string, string | undefined> = process.env,
   fetchImpl: typeof fetch = fetch
 ): Store | null {
-  const url = env.KV_REST_API_URL ?? env.UPSTASH_REDIS_REST_URL
-  const token = env.KV_REST_API_TOKEN ?? env.UPSTASH_REDIS_REST_TOKEN
-  if (!url || !token) return null
+  const url = env.SUPABASE_URL
+  const key = env.SUPABASE_SECRET_KEY ?? env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) return null
+  // A new secret key is not a JWT and goes in apikey alone; a legacy
+  // service_role key is a JWT and also goes in Authorization.
+  const headers: Record<string, string> = { apikey: key, "Content-Type": "application/json" }
+  if (key.startsWith("eyJ")) headers.Authorization = `Bearer ${key}`
 
-  async function pipeline(cmds: Cmd[]): Promise<unknown[]> {
+  async function rpc(fn: string, args: Record<string, unknown>): Promise<unknown> {
     let res: Response
     try {
-      res = await fetchImpl(`${url!.replace(/\/$/, "")}/pipeline`, {
+      res = await fetchImpl(`${url!.replace(/\/$/, "")}/rest/v1/rpc/${fn}`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify(cmds),
+        headers,
+        body: JSON.stringify(args),
         cache: "no-store",
         signal: AbortSignal.timeout(4_000),
       })
@@ -56,39 +70,40 @@ export function upstashStore(
       throw new StoreError(`store unreachable: ${(e as Error).message}`)
     }
     if (!res.ok) throw new StoreError(`store answered ${res.status}`)
-    const out = (await res.json()) as { result?: unknown; error?: string }[]
-    const failed = out.find((r) => r.error)
-    if (failed) throw new StoreError(`store error: ${failed.error}`)
-    return out.map((r) => r.result)
+    // A void function answers 204 with no body.
+    const text = await res.text()
+    return text ? JSON.parse(text) : null
   }
 
   return {
     async incrBy(key, by, ttl) {
-      // SET NX first so the TTL exists from the key's first moment; a crash
-      // between INCRBY and EXPIRE can then never leave a counter that lives
-      // forever.
-      const r = await pipeline([["SET", key, 0, "EX", ttl, "NX"], ["INCRBY", key, by]])
-      return Number(r[1])
+      const n = Number(await rpc("avatar_incr", { p_key: key, p_by: by, p_ttl: ttl }))
+      if (!Number.isFinite(n)) throw new StoreError("store returned a non-number count")
+      return n
     },
     async get(key) {
-      const r = await pipeline([["GET", key]])
-      return (r[0] as string | null) ?? null
+      const v = await rpc("avatar_get", { p_key: key })
+      return typeof v === "string" ? v : null
     },
     async set(key, value, ttl) {
-      await pipeline([["SET", key, value, "EX", ttl]])
+      await rpc("avatar_set", { p_key: key, p_value: value, p_ttl: ttl })
     },
     async del(key) {
-      await pipeline([["DEL", key]])
+      await rpc("avatar_del", { p_key: key })
     },
-    async zadd(key, score, member) {
-      await pipeline([["ZADD", key, score, member]])
+    async zadd(key, score, member, ttl) {
+      await rpc("avatar_zadd", { p_set: key, p_score: score, p_member: member, p_ttl: ttl ?? null })
     },
     async zdue(key, max, limit) {
-      const r = await pipeline([["ZRANGE", key, "-inf", max, "BYSCORE", "LIMIT", 0, limit]])
-      return (r[0] as string[]) ?? []
+      const v = await rpc("avatar_zdue", { p_set: key, p_max: max, p_limit: limit })
+      if (!Array.isArray(v)) throw new StoreError("store returned a non-list")
+      return v.map(String)
     },
     async zrem(key, member) {
-      await pipeline([["ZREM", key, member]])
+      await rpc("avatar_zrem", { p_set: key, p_member: member })
+    },
+    async cleanup() {
+      return Number(await rpc("avatar_cleanup", {})) || 0
     },
   }
 }
@@ -97,7 +112,7 @@ export function upstashStore(
  *  controls, and a switch that makes every call fail like an outage. */
 export function memoryStore(clock: () => number = Date.now) {
   const kv = new Map<string, { v: string; until: number }>()
-  const z = new Map<string, Map<string, number>>()
+  const z = new Map<string, Map<string, { score: number; until: number }>>()
   const state = { down: false }
   const live = (k: string) => {
     const e = kv.get(k)
@@ -127,22 +142,29 @@ export function memoryStore(clock: () => number = Date.now) {
       guard()
       kv.delete(key)
     },
-    async zadd(key, score, member) {
+    async zadd(key, score, member, ttl) {
       guard()
       if (!z.has(key)) z.set(key, new Map())
-      z.get(key)!.set(member, score)
+      z.get(key)!.set(member, { score, until: ttl == null ? Infinity : clock() + ttl * 1000 })
     },
     async zdue(key, max, limit) {
       guard()
-      return [...(z.get(key) ?? new Map<string, number>())]
-        .filter(([, s]) => s <= max)
-        .sort((a, b) => a[1] - b[1])
+      return [...(z.get(key) ?? new Map<string, { score: number; until: number }>())]
+        .filter(([, e]) => e.score <= max && e.until > clock())
+        .sort((a, b) => a[1].score - b[1].score)
         .slice(0, limit)
         .map(([m]) => m)
     },
     async zrem(key, member) {
       guard()
       z.get(key)?.delete(member)
+    },
+    async cleanup() {
+      guard()
+      let n = 0
+      for (const [k, e] of kv) if (e.until <= clock()) (kv.delete(k), n++)
+      for (const set of z.values()) for (const [m, e] of set) if (e.until <= clock()) (set.delete(m), n++)
+      return n
     },
   }
   return { store, state, kv, z }

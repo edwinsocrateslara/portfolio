@@ -7,7 +7,7 @@
 // land on main without being live. The pages are prerendered, so turning it
 // on or off takes a redeploy, not just an env change.
 import { nuanceApi } from "./nuance"
-import { upstashStore } from "./store"
+import { supabaseStore } from "./store"
 
 export const avatarEnabled = () => process.env.AVATAR_PANEL === "on"
 
@@ -20,7 +20,7 @@ export const avatarEnabled = () => process.env.AVATAR_PANEL === "on"
 export const avatarFake = () =>
   avatarEnabled() && process.env.AVATAR_FAKE === "1" && process.env.VERCEL_ENV !== "production"
 
-export const avatarStore = () => upstashStore()
+export const avatarStore = () => supabaseStore()
 export const avatarNuance = () => nuanceApi()
 
 export const notFound = () => new Response(null, { status: 404 })

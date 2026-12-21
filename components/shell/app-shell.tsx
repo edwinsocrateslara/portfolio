@@ -1316,7 +1316,7 @@ export function AppShell({
 
       {/* Fixed, bottom right, over every route — outside <main> so the
           pane's clip-path and scroll do not carry it. */}
-      {avatar && <AvatarPanel projects={projectIndex} onOpenProject={goToProject} />}
+      {avatar && <AvatarPanel projects={projectIndex} />}
     </div>
   )
 }

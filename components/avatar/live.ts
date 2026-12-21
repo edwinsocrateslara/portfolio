@@ -155,8 +155,8 @@ function createFake(cameraEnabled: boolean): Live {
         const list = await call("read_section", { section: "index" })
         const ok = typeof list === "object" && list !== null && "sections" in list
         await later(1500)
-        say(ok ? "His Ideas Dashboard is a good place to start: he ranked ideas so 3 votes could outrank 30." : "I couldn't read the document just now.")
-        await call("show_link", { target: "futurefit-ideas-dashboard" })
+        say(ok ? "His live auction work is a good place to start: chat messages per show went up 172%." : "I couldn't read the document just now.")
+        await call("show_link", { target: "live-selling" })
         await later(1200)
         await call("show_link", { target: "resume" })
         say("His resume has the rest. Thanks for stopping by.")

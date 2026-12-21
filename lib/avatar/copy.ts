@@ -8,12 +8,12 @@
 // voice.md. None of it says anything about Edwin's work, so none of it is a
 // claim check:voice could hold to a source.
 //
-// ── DRAFTS AWAITING EDWIN ─────────────────────────────────────────────────
-// PRIVACY_NOTICE is approved (Edwin, 19 Dec 2026). RESTING_LINE and
-// CRISIS_LINE are drafts, replaced or approved before AVATAR_PANEL is turned
-// on. The labels below them are proposals in the same state.
+// ── EDWIN'S DECISIONS ───────────────────────────────────────────────────
+// RESTING_LINE, PRIVACY_NOTICE and CRISIS_LINE are approved (Edwin: the
+// notice 19 Dec 2026, the other two 21 Dec, as drafted). The labels below
+// them are still proposals.
 
-/** DRAFT. The one line at rest, beside the panel's open control. Has to say
+/** APPROVED 21 Dec 2026. The one line at rest, beside the panel's open control. Has to say
  *  it is an AI before anyone interacts: Nuance API Developer Agreement
  *  §4.4(b)(i). */
 export const RESTING_LINE = "Ask Mira, an AI guide to Edwin's work, which projects fit your role."
@@ -40,7 +40,7 @@ export const RESTING_LINE = "Ask Mira, an AI guide to Edwin's work, which projec
 export const PRIVACY_NOTICE =
   "Mira is an AI, not Edwin. When you start, your voice — and your camera, if you turn it on — goes to Nuance Labs, who run her. Their terms let them keep it for up to 60 days, or longer if a call is flagged for safety review or the law requires it. Text from the transcript, with anything that identifies you removed, they may keep indefinitely. Edwin keeps a written transcript for 90 days. Calls last up to 3 minutes."
 
-/** DRAFT. Nuance requires a crisis line in the app itself (docs /safety).
+/** APPROVED 21 Dec 2026. Nuance requires a crisis line in the app itself (docs /safety).
  *  Shown under the privacy notice and under a live call. */
 export const CRISIS_LINE = "Mira is not a crisis service. In Canada and the US, call or text 988. In an emergency, call 911."
 

@@ -1,5 +1,6 @@
-// The daily cron (vercel.json): fetch transcripts that are due, and end any
-// conversation that has run past the overlong bound. Vercel signs cron calls
+// The daily cron (vercel.json): fetch transcripts that are due, end any
+// conversation that has run past the overlong bound, and delete what has
+// expired from the store. Vercel signs cron calls
 // with CRON_SECRET; anything else is refused.
 import { sweepOverlong, sweepTranscripts } from "@/lib/avatar/caps"
 import { avatarEnabled, avatarNuance, avatarStore, json, notFound } from "@/lib/avatar/server"
@@ -16,5 +17,8 @@ export async function GET(req: Request) {
   if (!store || !nuance) return json({ ok: false }, 503)
   await sweepOverlong(nuance, Date.now()).catch(() => {})
   const saved = await sweepTranscripts(store, nuance, Date.now(), 50).catch(() => 0)
-  return json({ ok: true, saved })
+  // Postgres has no TTL: expired counters, tickets and 90-day transcripts are
+  // deleted here, once a day.
+  const removed = await store.cleanup().catch(() => 0)
+  return json({ ok: true, saved, removed })
 }

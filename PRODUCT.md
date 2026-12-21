@@ -111,8 +111,23 @@ context but has no way to ask for one. So it is supplied, not discovered.
   A floating panel, bottom right, every route, dismissible, desktop only. Two
   sizes (20 December): a resting tile — one line, nothing playing, no SDK —
   and one working size it opens to, 640 x 360, holding consent and then the
-  call: Mira's video at its own ratio, the visitor's self-view beside it. Any failure hides it quietly. Caps
-  and their reasons: `lib/avatar/caps.ts`; grounding: `lib/avatar/persona.ts`.
+  call: Mira's video at its own ratio, the visitor's self-view beside it. Any
+  failure hides it quietly. Caps and their reasons: `lib/avatar/caps.ts`;
+  grounding: `lib/avatar/persona.ts`. Edwin's rulings, 21 December:
+  - **She cannot find the Ideas Dashboard.** It is not visible on the site, so
+    its blocks are cut from what `read_section` serves and `show_link`
+    refuses it — by exclusion, not instruction (`lib/avatar/exclusions.ts`,
+    held by check:avatar).
+  - **What the open panel covers is accepted.** Mira leaves links behind and
+    the visitor reads after the call; no new tabs, no third size. Measured at
+    1440x900: 57% of the résumé's text width, 60% of a thread's transcript,
+    21% of About's column, each over 43% of the pane's height.
+  - **The headline overlap below 800px tall is accepted.** Clearing it would
+    shrink the panel to about 212px tall at 1280x600 — the thumbnail the
+    working size replaced. The arithmetic is in `globals.css`.
+  - **The store is Supabase**, which Edwin already runs, on a paid plan — so
+    the free plan's pause after a quiet week, which would hide the panel,
+    does not apply (`supabase/migrations/`, `lib/avatar/store.ts`).
 - **A URL addresses a thread, never a page.** Recorded 24 November, before
   routing was built, as the constraint that work is held to. Projects, the
   résumé, the deck and About get real URLs so they can be shared and found.

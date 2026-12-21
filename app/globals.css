@@ -3390,8 +3390,13 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
    size, 640 x 360, and stays there through consent, the call and its end.
    Wide and short because what it holds is wide — Mira's video beside a side
    column with the self-view, her words and the links — and because a short
-   panel reaches less far up the page. Over a document or the front door it
-   covers what is under it; the visitor opened it.
+   panel reaches less far up the page.
+
+   WHAT IT COVERS WHILE OPEN IS ACCEPTED (Edwin, 21 Dec 2026): Mira leaves
+   links behind and the visitor reads after the call — no new tabs, no
+   third size. Measured open at 1440x900, over 43% of the pane's height:
+   57% of the résumé's text width, 60% of a thread's transcript, 21% of
+   About's column; at 1280x720, 71% of the front door's input.
 
    THE VIDEO IS NEVER CROPPED: its frame takes the video's own ratio (set by
    the component from the stream), there is no radius on it, and nothing is
@@ -3428,11 +3433,15 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
      at 1280x520 the panel ran 2px under the header, at 1280x480 42px. So
      on a window too short for 360, it stops a space below the header and
      scrolls inside; Mira's frame re-fits to what is left.
-     THIS CAP DOES NOT KEEP IT OFF THE FRONT DOOR'S HEADLINE, and was not
-     meant to. Measured overlap with the h1, open: 1024x768 72px, 1366x768
-     14px, 1280x720 50px, 1280x600 all of it; none at 1280x800 and taller.
-     Clearing it everywhere would mean a working size near 212 tall at
-     1280x600 — the thumbnail this size replaced. Edwin's call, 20 Dec. */
+     THE HEADLINE OVERLAP BELOW 800 TALL IS ACCEPTED (Edwin, 21 Dec 2026).
+     Measured with the panel open: 1024x768 72px, 1366x768 14px, 1280x720
+     50px, 1280x600 all of it; none at 1280x800 and taller. It cannot be
+     fixed without shrinking the video: the headline's top is pinned at 25%
+     of the window height (--hero-anchor) and the panel's bottom sits a
+     fixed 114px above the window's, so clearing the headline leaves the
+     panel 0.75 x height - 238px tall — 212px at 1280x600, which is the
+     thumbnail this size replaced, and Mira's frame inside it near 130px.
+     check:geometry holds the sizes where it does clear (900 and 800 tall). */
   max-height: calc(100dvh - var(--header-h) - var(--avatar-bottom) - var(--space-8));
   overflow-y: auto;
 }

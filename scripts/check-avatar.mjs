@@ -24,6 +24,13 @@
 //   4. THE REVIEWED TEXT IS FINGERPRINTED. Any change to the prompt, the tool
 //      instructions or the tools fails until APPROVED_FINGERPRINT is updated:
 //      the moment to show Edwin the new text, before a token is minted with it.
+//   6. NOTHING OFF THE SITE REACHES HER (Edwin, 21 Dec 2026). The blocks in
+//      lib/avatar/exclusions.ts are cut out before the document is split:
+//      each excluded heading matches exactly one line; no tool result — any
+//      section, the index, a subsection list — carries a word that identifies
+//      the Ideas Dashboard; those words DO occur in the raw file (so the check
+//      is not vacuous); every other heading is still served; and every
+//      off-rail project is on the excluded-slug list.
 //   5. NOTHING IN A SECTION WOULD END A CALL. Nuance ends the conversation
 //      (and counts toward a pause) when a tool result carries a phone number
 //      other than an emergency line. No section may look like one.
@@ -35,6 +42,8 @@ import { createHash } from "crypto"
 
 const sections = await import("../lib/avatar/sections.ts")
 const persona = await import("../lib/avatar/persona.ts")
+const exclusions = await import("../lib/avatar/exclusions.ts")
+const vibe = await import("../lib/vibe-projects.ts")
 
 const problems = []
 let ran = 0
@@ -45,9 +54,6 @@ const check = (cond, msg) => {
 
 const FILE = "lib/edwin-context.md"
 const doc = readFileSync(FILE, "utf8")
-// The text a section is compared against: the file as sectionsFrom sees it —
-// editor comments gone, runs of blank lines collapsed. Nothing else changes.
-const normalised = doc.replace(/<!--[\s\S]*?-->\n?/g, "").replace(/\n{3,}/g, "\n\n")
 
 // ── 1a. The path ──────────────────────────────────────────────────────────
 // The same literal call in both files: the chat route and the tool's reader.
@@ -67,18 +73,46 @@ check(
 
 // ── 1b. The behaviour ─────────────────────────────────────────────────────
 const live = sections.loadSections()
-const fresh = sections.sectionsFrom(doc)
+const fresh = sections.sectionsFrom(exclusions.withoutExcluded(doc))
 check(live.length > 0, "loadSections() returned nothing")
 check(
   JSON.stringify(live) === JSON.stringify(fresh),
-  "loadSections() differs from a fresh parse of lib/edwin-context.md — it is reading something else"
+  "loadSections() differs from a fresh parse of lib/edwin-context.md (minus its exclusions) — it is reading something else"
 )
-const headings = doc.split("\n").filter((l) => /^#{2,4}\s/.test(l)).length
-check(live.length === headings, `${headings} headings in the document, ${live.length} sections served`)
+// Every heading outside an excluded block is served, by title — computed
+// here from the raw file, not through withoutExcluded, so a cut that ran
+// past its block (taking a visible section with it) fails.
+const docLines = doc.split("\n")
+const inExcluded = new Set()
+for (const h of exclusions.MIRA_EXCLUDED_HEADINGS) {
+  const at = docLines.indexOf(h)
+  if (at < 0) continue
+  const level = h.match(/^#+/)[0].length
+  for (let j = at; j < docLines.length; j++) {
+    const m = docLines[j].match(/^(#{1,6})\s/)
+    if (j > at && m && m[1].length <= level) break
+    inExcluded.add(j)
+  }
+}
+const keptHeadings = docLines
+  .map((l, i) => [l, i])
+  .filter(([l, i]) => /^#{2,4}\s/.test(l) && !inExcluded.has(i))
+  .map(([l]) => l.replace(/^#+\s+/, "").trim())
+check(live.length === keptHeadings.length, `${keptHeadings.length} headings outside the exclusions, ${live.length} sections served`)
+const servedTitles = new Set(live.map((s) => s.title))
+for (const t of keptHeadings) check(servedTitles.has(t), `visible section "${t}" is not served — an exclusion ran past its block`)
+// The file as served: its own lines minus the excluded ones (computed above,
+// not by withoutExcluded), normalised as sectionsFrom normalises. A section
+// whose parent lost an excluded child is a slice of THIS, not of the raw file.
+const servedFile = docLines
+  .filter((_, i) => !inExcluded.has(i))
+  .join("\n")
+  .replace(/<!--[\s\S]*?-->\n?/g, "")
+  .replace(/\n{3,}/g, "\n\n")
 for (const s of live) {
   const r = sections.answerReadSection({ section: s.id })
   const text = String(r.text ?? "")
-  check(text.length > 0 && normalised.includes(text), `section ${s.id}: what the tool returns is not in the live file`)
+  check(text.length > 0 && servedFile.includes(text), `section ${s.id}: what the tool returns is not in the live file (minus its exclusions)`)
   check(text.length <= 24_000, `section ${s.id}: ${text.length} chars, over Nuance's 24,000 tool-result limit`)
 }
 const index = sections.answerReadSection({ section: "index" })
@@ -134,6 +168,57 @@ for (const f of tracked) {
 }
 check(windows.length >= 20, `only ${windows.length} sample passages — the no-copy check has too little to look for`)
 check(copies.length === 0, `a copy of the document's text: ${copies.join(", ")}`)
+
+// ── 6. Nothing off the site ───────────────────────────────────────────────
+for (const h of exclusions.MIRA_EXCLUDED_HEADINGS) {
+  const n = docLines.filter((l) => l === h).length
+  check(n === 1, `excluded heading "${h}" matches ${n} lines of the document, not 1 — renamed? it is excluding nothing`)
+}
+for (const re of exclusions.MIRA_DENIED) {
+  check(re.test(doc), `${re} no longer occurs in the document — the denial check for it would pass vacuously; update MIRA_DENIED`)
+}
+const results = [sections.answerReadSection({ section: "index" }), ...live.map((s) => sections.answerReadSection({ section: s.id }))]
+for (const r of results) {
+  const body = JSON.stringify(r)
+  for (const re of exclusions.MIRA_DENIED) {
+    const m = body.match(re)
+    check(!m, `read_section(${r.id ?? "index"}) carries "${m?.[0]}" — the Ideas Dashboard is reachable`)
+  }
+}
+for (const p of vibe.offRailVibeProjects) {
+  check(exclusions.MIRA_EXCLUDED_SLUGS.includes(p.slug), `off-rail project ${p.slug} is not in MIRA_EXCLUDED_SLUGS — show_link would link it`)
+  const own = live.find((s) => s.text.includes(`**Slug:** ${p.slug}`))
+  check(!own, `off-rail project ${p.slug} has a section Mira can read (${own?.id})`)
+}
+// show_link, by behaviour: resolveLink with the site's real project list,
+// built the way app/(site)/layout.tsx builds it.
+const links = await import("../lib/avatar/links.ts")
+const { projects } = await import("../lib/projects.ts")
+const { toProjectIndex } = await import("../lib/project-index.ts")
+const siteIndex = [
+  ...toProjectIndex(projects, "work"),
+  ...toProjectIndex(vibe.vibeProjects, "vibe"),
+  ...toProjectIndex(vibe.offRailVibeProjects, "off-rail"),
+]
+for (const p of siteIndex) {
+  const got = links.resolveLink(p.slug, siteIndex)
+  if (p.section === "off-rail") check(got === null, `show_link("${p.slug}") resolved — an off-rail project would be linked`)
+  else check(got?.href === `/work/${p.slug}`, `show_link("${p.slug}") does not link /work/${p.slug}`)
+}
+// The off-rail rule holds on its own: a hidden project that nobody added to
+// the excluded list is still refused.
+const hidden = [{ ...siteIndex[0], slug: "a-future-hidden-project", section: "off-rail" }]
+check(links.resolveLink("a-future-hidden-project", hidden) === null, "show_link links an off-rail project that is not on the excluded list")
+// The excluded list holds on its own: an excluded project moved ONTO the
+// rail is still refused.
+for (const slug of exclusions.MIRA_EXCLUDED_SLUGS) {
+  const onRail = [{ ...siteIndex[0], slug, section: "work" }]
+  check(links.resolveLink(slug, onRail) === null, `show_link("${slug}") resolves once the project is on the rail — the exclusion list is not consulted`)
+  check(links.resolveLink(` ${slug.toUpperCase()} `, onRail) === null, `show_link refuses "${slug}" only in its exact spelling`)
+}
+const panelSrc = readFileSync("components/avatar/avatar-panel.tsx", "utf8")
+check(/resolveLink\(/.test(panelSrc) && !/projects\.find\(/.test(panelSrc), "the panel resolves show_link targets itself instead of through lib/avatar/links.ts resolveLink")
+check(!exclusions.MIRA_DENIED.some((re) => re.test(persona.reviewedText())), "the persona prompt or tools mention the Ideas Dashboard")
 
 // ── 2. What Nuance will take ──────────────────────────────────────────────
 const nonAscii = (s) => [...new Set([...s].filter((c) => c.charCodeAt(0) > 127))]
