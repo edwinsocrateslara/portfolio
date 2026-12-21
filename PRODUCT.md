@@ -118,23 +118,24 @@ context but has no way to ask for one. So it is supplied, not discovered.
     its blocks are cut from what `read_section` serves and `show_link`
     refuses it — by exclusion, not instruction (`lib/avatar/exclusions.ts`,
     held by check:avatar).
-  - **What the open panel covers at 1440x900 is accepted** (22 December, after
-    seeing it mid-call). Amelia leaves links behind and the visitor reads after
-    the call; no new tabs, no third size. Measured over 43% of the pane's
-    height: 57% of the résumé's text width, 60% of a thread's transcript, 21%
-    of About's column; on the front door the headline and input stay clear
-    and all 4 chips are covered. (It was first accepted on "about 40%" of the
-    résumé — Claude's estimate from a screenshot, wrong.)
-  - **A height guard, because the front door at 1280x720 broke** — the
-    headline down to one word, the input and chips half covered. The panel is
-    offered only where opening it leaves the headline and input uncovered:
-    896px tall from 1064px wide, 976px below that, where the headline wraps
-    to 3 lines. Measured, not guessed: the input clears at exactly 896 and
-    973; 1280x800, which cleared the headline, still covered the input.
-    Consequence: a window shorter than that never sees the panel — including
-    a browser on any screen 900px tall or less, once its tabs and toolbar
-    take their share. Supersedes the 21 December acceptance of the headline
-    overlap.
+  - **What the open panel covers is accepted everywhere, the front door
+    included** (22 December) — Edwin's call: it is open only by the
+    visitor's choice. Amelia leaves links behind and the visitor reads after
+    the call; no new tabs, no third size. Measured at 1440x900, over 43% of
+    the pane's height: 57% of the résumé's text width, 60% of a thread's
+    transcript, 21% of About's column, all 4 front-door chips; at 1280x720
+    the front door's headline is down to one word and 71% of its input is
+    covered. (The résumé was first accepted on "about 40%" — Claude's
+    estimate from a screenshot, wrong.)
+  - **No height guard.** One was built on 22 December — the panel offered
+    only at 896px tall and up, where opening it cleared the headline and
+    input — and removed the same day, because it was unworkable: Edwin's own
+    browser window is 764px tall, so he, and most laptop visitors, would
+    never have seen the panel. It shows on every window wider than 900px,
+    at 640x360, whatever the height. Kept: the max-height that stops it a
+    space below the header and scrolls inside on a short window, and the
+    hide below 900px wide. A call is ended if the window drops to phone
+    width mid-call, so a hidden panel never holds a live microphone.
   - **She is Amelia** (22 December), the name Edwin's journaling pilot gives
     the same Nuance face; `PERSONA_ID` stays `"mira"`, Nuance's id for it,
     never shown or spoken. **"Amelia is an AI, not Edwin."** is one claim in

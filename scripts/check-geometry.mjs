@@ -113,21 +113,18 @@ const CASES = [
   { surface: "front-door", a: "[data-avatar-panel]", b: ".sampler", rel: "no-overlap", skipIfMissing: true },
   { surface: "meridian-reveal", a: "[data-avatar-panel]", b: "textarea", rel: "no-overlap", skipIfMissing: true },
   // OPEN, at its own window sizes (`at` runs a row there instead of WIDTHS).
-  // THE HEIGHT GUARD (Edwin, 22 Dec 2026): the panel is offered only where
-  // opening it leaves the front door's headline and input uncovered — 896
-  // tall from 1064 wide, 976 below (avatar-panel.tsx OFFERED). So at each
-  // edge it must clear both, and one pixel under each edge it must not be
-  // there at all. The chips are NOT held: at 1440x900 the open panel covers
-  // all 4, and Edwin accepted that.
-  ...[[1064, 896], [1280, 896], [1440, 900], [1920, 1080], [901, 976], [1063, 976]].flatMap((at) => [
-    { surface: "voice-open", a: "[data-avatar-panel]", b: "h1", rel: "no-overlap", skipIfMissing: true, at: [at] },
-    { surface: "voice-open", a: "[data-avatar-panel]", b: "textarea", rel: "no-overlap", skipIfMissing: true, at: [at] },
-  ]),
-  { surface: "voice-open", a: "[data-avatar-panel]", b: "header", rel: "no-overlap", skipIfMissing: true, at: [[1440, 1000]] },
-  { surface: "voice-open", a: "[data-avatar-panel]", rel: "absent", at: [[1280, 895], [1440, 800], [1280, 720], [1063, 975], [901, 975]] },
-  // And AT each edge it must be there — or a threshold set too high would
-  // pass every row above by skipping them.
-  { surface: "voice-open", a: "[data-avatar-panel]", rel: "present", at: [[1064, 896], [1280, 896], [901, 976], [1063, 976]] },
+  // NO HEIGHT GUARD (Edwin, 22 Dec 2026): what the open panel covers is
+  // accepted everywhere, so no row holds it off the headline or the input.
+  // What IS held: it shows on every desktop-width window however short —
+  // 764 is Edwin's own browser — and its max-height keeps it under the
+  // header there; and it is gone at phone width.
+  { surface: "voice-open", a: "[data-avatar-panel]", b: "header", rel: "no-overlap", skipIfMissing: true, at: [[1440, 1000], [1440, 764], [1280, 720], [1280, 480], [901, 480]] },
+  { surface: "voice-open", a: "[data-avatar-panel]", rel: "present", at: [[1440, 764], [1280, 720], [1280, 480], [901, 480], [901, 1000]] },
+  // AT REST too — the rows above open the panel by a script click, which
+  // works on a hidden button, so they cannot see a hidden resting tile.
+  { surface: "front-door", a: '[data-avatar-panel][data-size="rest"]', rel: "present", at: [[1440, 764], [1280, 720], [1280, 480], [901, 480], [901, 1000]] },
+  { surface: "voice-open", a: "[data-avatar-panel]", rel: "absent", at: [[900, 1000], [900, 764]] },
+  { surface: "front-door", a: "[data-avatar-panel]", rel: "absent", at: [[900, 1000], [900, 764]] },
 ]
 
 // ── LISTED, NOT BUILT ─────────────────────────────────────────────────────

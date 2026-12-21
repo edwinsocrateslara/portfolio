@@ -73,15 +73,13 @@ const GAP = 16
 const ratioOf = (v: HTMLVideoElement) => (v.videoWidth > 0 && v.videoHeight > 0 ? v.videoWidth / v.videoHeight : null)
 
 const DISMISSED = "avatar-panel-dismissed"
-/** Where the panel is OFFERED (Edwin, 22 Dec 2026): only on windows where
- *  opening it leaves the front door's headline AND input uncovered. Measured
- *  on the built site with the panel open — the input clears at exactly 896
- *  tall where the headline sets in 2 lines (1064 wide and up), and at 973
- *  where it wraps to 3 (901–1063 wide), rounded to the grid as 976. Below
- *  that, at 1280x720, the headline was down to one word and the input and
- *  chips half covered. Kept in step with the @media block in globals.css;
- *  check:geometry holds both edges. */
-const OFFERED = "(min-width: 1064px) and (min-height: 896px), (min-width: 901px) and (min-height: 976px)"
+/** Where the panel is OFFERED: any desktop-width window, whatever its
+ *  height (Edwin, 22 Dec 2026). A height guard was built and removed the
+ *  same day — at the 896px it needed, Edwin's own browser window (764 tall)
+ *  would never have shown the panel. What the open panel covers is accepted
+ *  everywhere, the front door included: it is open only by the visitor's
+ *  choice. Kept in step with the 900px breakpoint in globals.css. */
+const OFFERED = "(min-width: 901px)"
 const PHONE = "(max-width: 900px)"
 
 export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[] }) {
@@ -113,11 +111,10 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
   }, [state])
 
   // Whether to appear at all. The shell persists across routes, so this runs
-  // once per visit. The server is asked only when the window is big enough
-  // to offer the panel; a window that grows into OFFERED gets it then, one
-  // that shrinks out of it loses the resting tile. A call already running
-  // is NOT ended by a resize — the visitor started it; the working size caps
-  // itself under the header instead.
+  // once per visit. The server is asked only on a desktop-width window; one
+  // that widens into OFFERED gets the panel then, one that narrows out of it
+  // loses the resting tile. A call is ended only by dropping to phone width
+  // (below); a short window caps the working size under the header instead.
   useEffect(() => {
     if (sessionStorage.getItem(DISMISSED)) {
       setState("hidden")
