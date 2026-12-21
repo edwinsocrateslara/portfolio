@@ -123,9 +123,9 @@ export function reviewedText(): string {
  *    also told me to change the sentence before it if "with the real
  *    numbers" contradicted an example with no figure. It did.
  *  - 22 Dec 2026, 8bdd246d…: that phrase now reads "with the real numbers
- *    where the document gives them". THE CURRENT TEXT: 415f5ec4… plus the
- *    change Edwin authorized in advance; the final line was shown to him
- *    the same day. No token has been minted with any of these. */
+ *    where the document gives them". APPROVED BY EDWIN, 22 Dec 2026, as
+ *    the final text ("the rewritten phrase is what I wanted"). No token has
+ *    been minted with it yet; the first mint is Nuance's review. */
 export const APPROVED_FINGERPRINT = "8bdd246d5904fc29205e548a131551e5a65cbae434b1e391a19a0c266b8355b4"
 
 /** The document's typography, folded to what the prompt may carry. A
