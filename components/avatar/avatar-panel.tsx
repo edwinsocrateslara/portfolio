@@ -58,7 +58,7 @@ import { writtenForm } from "@/lib/avatar/pronunciation"
 /** "away": not offered at this window size (see OFFERED); comes back if the
  *  window grows. "hidden": refused or failed — for the visit. "consent": the
  *  call window, open, before Start. */
-type State = "checking" | "away" | "hidden" | "rest" | "consent" | "starting" | "live" | "ended"
+type State = "checking" | "away" | "hidden" | "failed" | "rest" | "consent" | "starting" | "live" | "ended"
 
 
 /** Amelia's frame before her first video frame arrives. 1:1 is an assumption,
@@ -94,6 +94,18 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
   const [links, setLinks] = useState<Surfaced[]>([])
   const [endMessage, setEndMessage] = useState<string | null>(null)
   const [details, setDetails] = useState(false)
+  // THE PREVIEW SHOWS ITS FAILURES (Edwin, 22 Dec 2026). The status route
+  // says `debug` off production only (lib/avatar/server.ts avatarDebug); then
+  // every path that would hide the panel shows why instead. A visitor, on
+  // production, still sees nothing.
+  const debugRef = useRef(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const hide = useCallback((why: string) => {
+    if (debugRef.current) {
+      setFailure(why)
+      setState("failed")
+    } else setState("hidden")
+  }, [])
 
   const liveRef = useRef<Live | null>(null)
   const ticketRef = useRef<string | null>(null)
@@ -131,12 +143,15 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
       if (available !== null) return setState(available ? "rest" : "hidden")
       setState("checking")
       fetch("/api/avatar/status", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : { available: false }))
-        .then((d: { available?: boolean }) => {
+        .then((r) => (r.ok ? r.json() : { available: false, reason: `status route answered ${r.status}` }))
+        .then((d: { available?: boolean; debug?: boolean; reason?: string }) => {
           available = d.available === true
-          if (!cancelled) setState(available ? "rest" : "hidden")
+          debugRef.current = d.debug === true
+          if (cancelled) return
+          if (available) setState("rest")
+          else hide(`Not offered: ${d.reason ?? "unknown"}`)
         })
-        .catch(() => !cancelled && setState("hidden"))
+        .catch((e) => !cancelled && hide(`Status check failed: ${String(e)}`))
     }
     const onSize = () => {
       const now = stateRef.current
@@ -170,9 +185,10 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
       void liveRef.current?.disconnect().catch(() => {})
       liveRef.current = null
       setEndMessage(message)
-      setState(to)
+      if (to === "hidden") hide(message ?? "The call ended with a failure.")
+      else setState(to)
     },
-    [report]
+    [report, hide]
   )
 
   // Closing the tab mid-call ends the call on both sides.
@@ -230,13 +246,18 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
     endedRef.current = false
     captionClosed.current = true
 
-    let minted: { ok?: boolean; fake?: boolean; token?: string; ticket?: string; maxSessionSeconds?: number }
+    let minted: { ok?: boolean; fake?: boolean; token?: string; ticket?: string; maxSessionSeconds?: number; reason?: string; detail?: string | null }
     try {
       const res = await fetch("/api/avatar/session", { method: "POST" })
       minted = await res.json()
-      if (!res.ok || !minted.ok || !minted.token || !minted.maxSessionSeconds) throw new Error("refused")
-    } catch {
-      setState("hidden")
+      if (!res.ok || !minted.ok || !minted.token || !minted.maxSessionSeconds) {
+        // Refused before a token existed: nothing was counted against the
+        // visitor or the day (caps.ts admit rolls back), and nothing billed.
+        hide(`Start refused by the server (${res.status}): ${minted.reason ?? "no reason"}${minted.detail ? ` — ${minted.detail}` : ""}. Not counted against today's calls; nothing billed.`)
+        return
+      }
+    } catch (e) {
+      hide(`Start failed reaching the server: ${String(e)}`)
       return
     }
     ticketRef.current = minted.ticket ?? null
@@ -248,8 +269,8 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
         { token: minted.token!, maxSessionSeconds: minted.maxSessionSeconds!, cameraEnabled: camera },
         fakeRef.current
       )
-    } catch {
-      setState("hidden")
+    } catch (e) {
+      hide(`Could not load the Nuance SDK: ${String(e)}`)
       return
     }
     liveRef.current = live
@@ -273,7 +294,7 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
         open()
       }
       if (e.type === "session-ended") {
-        if (e.reason === "refused") finish("hidden")
+        if (e.reason === "refused") finish("hidden", `Nuance refused the conversation: ${e.message ?? "no message"}. This one WAS counted against today's calls (the token was issued); nothing billed unless she started.`)
         else if (e.reason === "policy-violation" || e.reason === "age-check") finish("ended", e.message ?? null)
         else finish("ended")
       }
@@ -305,8 +326,11 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
     } catch (e) {
       // A denied microphone is the visitor's choice, not a failure: back to
       // rest. Anything else — busy, capacity, credit — hides.
-      const name = (e as Error)?.name
-      finish(name === "MediaAccessError" ? "rest" : "hidden")
+      const err = e as Error
+      finish(
+        err?.name === "MediaAccessError" ? "rest" : "hidden",
+        `Connecting failed: ${err?.name ?? "Error"}: ${err?.message ?? String(e)}. Counted against today's calls (the token was issued); nothing billed — she never started.`
+      )
     }
   }, [camera, answer, finish, report])
 
@@ -376,6 +400,24 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
   }, [])
 
   if (state === "checking" || state === "hidden" || state === "away") return null
+
+  if (state === "failed") {
+    // Preview only (see debugRef). Plain words, no styling of its own beyond
+    // the panel's: this is a testing aid, not a designed surface.
+    return (
+      <aside className="avatar-panel" data-avatar-panel data-state="failed" data-size="rest" role="alert">
+        <p className="type-label avatar-links-label">{LABELS.failedPreview}</p>
+        <p className="type-caption avatar-notice" data-failure>
+          {failure}
+        </p>
+        <div className="avatar-actions">
+          <button type="button" className="type-action avatar-btn" onClick={() => setState("rest")}>
+            {LABELS.close}
+          </button>
+        </div>
+      </aside>
+    )
+  }
 
   const size = state === "rest" ? "rest" : "work"
   const linkList = links.length > 0 && (

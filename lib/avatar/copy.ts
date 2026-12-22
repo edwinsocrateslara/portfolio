@@ -77,6 +77,8 @@ export const LABELS = {
   unmute: "Unmute",
   close: "Close",
   ended: "Call ended.",
+  /** Over the failure panel, which only a preview ever shows. */
+  failedPreview: "Failed — preview only",
   /** DRAFT. After a minute with no one speaking (lib/avatar/idle.ts). */
   idleEnded: "Call ended after a minute of silence.",
   links: "Mentioned",

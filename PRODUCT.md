@@ -167,6 +167,13 @@ context but has no way to ask for one. So it is supplied, not discovered.
     on/off toggle; where the privacy paragraph was, one line saying her
     voice goes to Nuance Labs, with the full notice behind a link. Billing
     starts only at Start.
+  - **The preview shows its failures** (22 December, after Start made the
+    panel vanish on Edwin's first call with the new prompt). Off production,
+    every path that would hide the panel shows why instead — the status
+    verdict, the server's refusal with Nuance's own words, or the browser's
+    connect error — and says whether the attempt counted against the day's
+    calls. On production a visitor still sees nothing (`avatarDebug`, held
+    by check:api).
   - **The store is a free Supabase project** (`portfolio-avatar`; Edwin, 22
     December — replacing the paid plan recorded on 21 December), with its
     risk accepted: a free project pauses after a week of low database

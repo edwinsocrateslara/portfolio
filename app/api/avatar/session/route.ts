@@ -2,7 +2,7 @@
 // lib/avatar/caps.ts. The page gets a session token, never the API key.
 import { clientKey, rateLimit } from "@/lib/chat-request"
 import { admit, AVATAR_CAPS } from "@/lib/avatar/caps"
-import { avatarEnabled, avatarFake, avatarNuance, avatarStore, json, notFound } from "@/lib/avatar/server"
+import { avatarDebug, avatarEnabled, avatarFake, avatarNuance, avatarStore, json, notFound } from "@/lib/avatar/server"
 
 export const dynamic = "force-dynamic"
 
@@ -23,6 +23,10 @@ export async function POST(req: Request) {
     nuance: avatarNuance(),
     clientKey: key,
   })
-  if (!result.ok) return json({ ok: false, reason: result.reason }, result.status)
+  if (!result.ok) {
+    // Nuance's words go to the preview only (avatarDebug); never production.
+    const detail = avatarDebug() ? { detail: result.detail ?? null } : {}
+    return json({ ok: false, reason: result.reason, ...detail }, result.status)
+  }
   return json(result)
 }

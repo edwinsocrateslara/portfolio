@@ -81,7 +81,7 @@ export type Refusal =
 
 export type Admission =
   | { ok: true; token: string; ticket: string; maxSessionSeconds: number }
-  | { ok: false; status: number; reason: Refusal }
+  | { ok: false; status: number; reason: Refusal; detail?: string }
 
 export type Deps = {
   enabled: boolean
@@ -146,9 +146,11 @@ export async function admit(deps: Deps): Promise<Admission> {
   const ipKey = KEYS.ip(d, deps.clientKey)
   const budgetKey = KEYS.budget(d)
   const undo: (() => Promise<unknown>)[] = []
-  const refuse = async (status: number, reason: Refusal): Promise<Admission> => {
+  // `detail` is what Nuance said, for the preview's failure panel only; the
+  // route drops it on production.
+  const refuse = async (status: number, reason: Refusal, detail?: string): Promise<Admission> => {
     for (const u of undo.reverse()) await u().catch(() => {})
-    return { ok: false, status, reason }
+    return { ok: false, status, reason, ...(detail ? { detail: detail.slice(0, 300) } : {}) }
   }
 
   try {
@@ -185,13 +187,14 @@ export async function admit(deps: Deps): Promise<Admission> {
     token = (await nuance.mint(`web-${deps.clientKey}`)).token
   } catch (e) {
     const code = e instanceof NuanceError ? e.code : null
+    const detail = e instanceof Error ? e.message : String(e)
     if (code && DISABLING.has(code)) {
       await store.set(KEYS.disabled, code, caps.disabledSeconds).catch(() => {})
-      return refuse(503, "disabled")
+      return refuse(503, "disabled", detail)
     }
-    if (code === "credits_spent") return refuse(503, "low-balance")
-    if (code === "start_limit" || code === "concurrency_limit") return refuse(503, "busy")
-    return refuse(503, "nuance-down")
+    if (code === "credits_spent") return refuse(503, "low-balance", detail)
+    if (code === "start_limit" || code === "concurrency_limit") return refuse(503, "busy", detail)
+    return refuse(503, "nuance-down", detail)
   }
 
   const ticket = (deps.newTicket ?? (() => crypto.randomUUID()))()
@@ -209,21 +212,30 @@ export async function admit(deps: Deps): Promise<Admission> {
  *  Nuance's numbers are cached for a minute in the store, so page views do
  *  not become /usage calls. */
 export async function availability(deps: Omit<Deps, "clientKey">): Promise<boolean> {
+  return (await availabilityVerdict(deps)) === "ok"
+}
+
+/** Why the panel is or is not offered: "ok", or the reason, with the
+ *  Nuance code that disabled it. Shown on the preview's failure panel. */
+export async function availabilityVerdict(deps: Omit<Deps, "clientKey">): Promise<string> {
   const caps = deps.caps ?? AVATAR_CAPS
   const now = deps.now ?? Date.now()
-  if (!deps.enabled || !deps.store || !deps.nuance) return false
+  if (!deps.enabled) return "off"
+  if (!deps.store) return "store-down: no Supabase URL or key"
+  if (!deps.nuance) return "nuance-down: no Nuance key"
   try {
-    if (await deps.store.get(KEYS.disabled)) return false
+    const disabled = await deps.store.get(KEYS.disabled)
+    if (disabled) return `disabled: Nuance said ${disabled} (for up to 24 hours; delete the avatar:disabled row to retry)`
     const spent = Number((await deps.store.get(KEYS.budget(day(now)))) ?? 0)
-    if (spent + caps.sessionSeconds > caps.dailyBudgetSeconds) return false
+    if (spent + caps.sessionSeconds > caps.dailyBudgetSeconds) return `budget: ${spent} of ${caps.dailyBudgetSeconds} seconds used today`
     const cached = await deps.store.get(KEYS.usageOk)
-    if (cached !== null) return cached === "1"
+    if (cached !== null) return cached === "1" ? "ok" : cached === "0" ? "low-balance or busy" : cached
     await sweepOverlong(deps.nuance, now, caps).catch(() => {})
-    const ok = usageAllows(await deps.nuance.usage(), caps) === "ok"
-    await deps.store.set(KEYS.usageOk, ok ? "1" : "0", 60)
-    return ok
-  } catch {
-    return false
+    const verdict = usageAllows(await deps.nuance.usage(), caps)
+    await deps.store.set(KEYS.usageOk, verdict === "ok" ? "1" : verdict, 60)
+    return verdict
+  } catch (e) {
+    return `store or nuance unreachable: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300)
   }
 }
 

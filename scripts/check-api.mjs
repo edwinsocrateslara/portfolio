@@ -496,6 +496,33 @@ await (async () => {
     expect("cron: the daily sweep deletes what has expired", /store\.cleanup\(\)/.test(readFileSync("lib/avatar/caps.ts", "utf8")))
   }
 
+  // ── The preview shows its failures; production never (Edwin, 22 Dec) ──
+  {
+    const { availabilityVerdict } = await import("../lib/avatar/caps.ts")
+    // A refused mint: the reason and Nuance's words come back, and nothing
+    // is counted against the visitor or the day.
+    const s = setup({ mint: async () => { throw new NuanceError(400, "prompt_too_long", "the prompt is too long") } })
+    const r = await go(s)
+    expect("failure: a refused mint carries Nuance's words", !r.ok && r.reason === "nuance-down" && /prompt_too_long/.test(r.detail ?? ""), JSON.stringify(r))
+    expect("failure: a refused mint is not counted against the visitor", (await ipOf(s)) === 0)
+    expect("failure: a refused mint is not charged to the day", (await budgetOf(s)) === 0)
+    const held = setup({ mint: async () => { throw new NuanceError(400, "app_review_held", "held") } })
+    await go(held)
+    const v = await availabilityVerdict({ enabled: true, store: held.store, nuance: held.nuance, now: DAY })
+    expect("failure: a disabling code is named in the status verdict", /disabled: Nuance said app_review_held/.test(v), v)
+    expect("failure: an available panel's verdict is ok", (await availabilityVerdict({ enabled: true, ...setup(), now: DAY })) === "ok")
+    // Production never gets the reasons: avatarDebug is off there, and both
+    // routes put reason and detail behind it.
+    const server = readFileSync("lib/avatar/server.ts", "utf8")
+    expect("failure: avatarDebug is off on production", /export const avatarDebug = \(\) => avatarEnabled\(\) && process\.env\.VERCEL_ENV !== "production"/.test(server))
+    const status = readFileSync("app/api/avatar/status/route.ts", "utf8"), session = readFileSync("app/api/avatar/session/route.ts", "utf8")
+    // Take out the debug-only spreads; what is left must say nothing extra.
+    const bare = (src) => src.replace(/\.\.\.\(avatarDebug\(\) \? \{[^}]*\} : \{\}\)/g, "").replace(/const detail = avatarDebug\(\) \? \{[^}]*\} : \{\}/g, "")
+    expect("failure: the status route has a debug-only reason", /avatarDebug\(\) \? \{ debug: true, reason/.test(status))
+    expect("failure: off the preview, the status route answers available and nothing else", !/json\(\{[^)]*[{,]\s*reason\s*[,:}]/.test(bare(status)), bare(status).match(/json\(.*/g)?.join(" | "))
+    expect("failure: off the preview, the session route never sends Nuance's words", /const detail = avatarDebug\(\) \?/.test(session) && !/\bdetail\b/.test(bare(session).replace(/\.\.\.detail/g, "")))
+  }
+
   // ── Silence ends a call (Edwin, 22 Dec 2026): Nuance has no idle timeout,
   //    so lib/avatar/idle.ts does it, never while she is talking ──
   {

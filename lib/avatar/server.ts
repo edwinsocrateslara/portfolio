@@ -19,6 +19,12 @@ export const avatarEnabled = () => process.env.AVATAR_PANEL === "on"
 export const avatarFake = () =>
   avatarEnabled() && process.env.AVATAR_FAKE === "1" && process.env.VERCEL_ENV !== "production"
 
+// ── THE PREVIEW SHOWS ITS FAILURES ───────────────────────────────────────
+// A failure hides the panel without a word — right for a visitor, useless to
+// Edwin testing (22 Dec 2026). Off production, the routes say why and the
+// panel shows it. Previews are behind Vercel's login; production never does.
+export const avatarDebug = () => avatarEnabled() && process.env.VERCEL_ENV !== "production"
+
 export const avatarStore = () => supabaseStore()
 export const avatarNuance = () => nuanceApi()
 
