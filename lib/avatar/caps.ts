@@ -92,6 +92,10 @@ export type Deps = {
   now?: number
   caps?: typeof AVATAR_CAPS
   newTicket?: () => string
+  /** False only off production (the session route passes !avatarDebug()):
+   *  Edwin testing on a preview kept hitting his own per-IP limit (22 Dec
+   *  2026). The daily budget and Nuance's balance still apply there. */
+  ipLimit?: boolean
 }
 
 const day = (now: number) => new Date(now).toISOString().slice(0, 10)
@@ -156,10 +160,13 @@ export async function admit(deps: Deps): Promise<Admission> {
   try {
     if (await store.get(KEYS.disabled)) return refuse(503, "disabled")
 
-    // 2. Per IP. Counted first and rolled back on any later refusal.
-    const mine = await store.incrBy(ipKey, 1, 2 * 86_400)
-    undo.push(() => store.incrBy(ipKey, -1, 2 * 86_400))
-    if (mine > caps.perIpPerDay) return refuse(429, "ip-limit")
+    // 2. Per IP. Counted first and rolled back on any later refusal. Not on
+    //    a preview (deps.ipLimit false): there it is Edwin, testing.
+    if (deps.ipLimit !== false) {
+      const mine = await store.incrBy(ipKey, 1, 2 * 86_400)
+      undo.push(() => store.incrBy(ipKey, -1, 2 * 86_400))
+      if (mine > caps.perIpPerDay) return refuse(429, "ip-limit")
+    }
 
     // 3. The day's budget, charged at the full session length.
     const spent = await store.incrBy(budgetKey, caps.sessionSeconds, 2 * 86_400)

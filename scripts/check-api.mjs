@@ -523,6 +523,21 @@ await (async () => {
     expect("failure: off the preview, the session route never sends Nuance's words", /const detail = avatarDebug\(\) \?/.test(session) && !/\bdetail\b/.test(bare(session).replace(/\.\.\.detail/g, "")))
   }
 
+  // ── No per-IP limit on a preview; the budget still holds (22 Dec) ──
+  {
+    const s = setup()
+    let ok = 0, refusal = null
+    for (let i = 0; i < 20; i++) {
+      const r = await go(s, "edwin", { ipLimit: false })
+      if (r.ok) ok++
+      else { refusal = r; break }
+    }
+    expect("preview: one address past its per-IP limit", ok > CAPS.perIpPerDay, `${ok}`)
+    expect("preview: still stopped by the day's budget", refusal?.reason === "budget" && ok === Math.floor(CAPS.dailyBudgetSeconds / CAPS.sessionSeconds), JSON.stringify(refusal))
+    const session = readFileSync("app/api/avatar/session/route.ts", "utf8")
+    expect("preview: the session route lifts the limit only under avatarDebug", /ipLimit: !avatarDebug\(\)/.test(session) && (session.match(/ipLimit/g) ?? []).length === 1)
+  }
+
   // ── Silence ends a call (Edwin, 22 Dec 2026): Nuance has no idle timeout,
   //    so lib/avatar/idle.ts does it, never while she is talking ──
   {

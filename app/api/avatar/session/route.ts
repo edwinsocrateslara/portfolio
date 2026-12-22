@@ -22,6 +22,9 @@ export async function POST(req: Request) {
     store: avatarStore(),
     nuance: avatarNuance(),
     clientKey: key,
+    // No per-visitor limit on a preview, where the visitor is Edwin testing;
+    // always on production (avatarDebug is off there).
+    ipLimit: !avatarDebug(),
   })
   if (!result.ok) {
     // Nuance's words go to the preview only (avatarDebug); never production.
