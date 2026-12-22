@@ -9,7 +9,11 @@
 // and they are built to fail closed:
 //
 //   1. PER SESSION — the conversation's length, in seconds.
-//   2. PER IP, PER DAY — so one visitor cannot spend the day.
+//   2. PER BROWSER, PER DAY — so one visitor cannot spend the day. Keyed by
+//      a first-party cookie (Edwin, 22 Dec 2026), not the address: per-IP
+//      could not tell one person calling twice from two colleagues on one
+//      office network. Clearing cookies gets round it; the budget caps the
+//      spend either way. A high PER-IP cap stays as an abuse backstop.
 //   3. A DAILY MINUTE BUDGET, in the shared store — so everyone together
 //      cannot spend more than the day's share. Charged at the FULL session
 //      length when the token is minted, never refunded: pessimistic on
@@ -45,8 +49,14 @@ export const AVATAR_CAPS = {
    *  the visitor ends sooner. Kept a minute under OVERLONG, which ends any
    *  conversation past it. */
   sessionSeconds: 600,
-  /** 2. Sessions one IP may start in a UTC day. */
-  perIpPerDay: 2,
+  /** 2. Sessions one browser (the avatar_visitor cookie) may start in a UTC
+   *  day. A call that never started is handed back (refundUnused). */
+  perBrowserPerDay: 2,
+  /** 2b. Sessions one address may start in a UTC day: an abuse backstop for
+   *  a client that drops its cookie, set high so an office network is never
+   *  the limit. At today's budget (6 calls) it cannot bind; it starts to
+   *  matter if the budget is raised. */
+  perIpPerDay: 8,
   /** 3. Session-seconds the whole site may mint in a UTC day: 60 minutes
    *  (Edwin, 22 Dec 2026, with 10-minute calls) — 6 full sessions, at most
    *  $6 a day at $6 an hour. Room for three visitors at their per-IP limit,
@@ -74,6 +84,7 @@ export type Refusal =
   | "store-down"
   | "disabled"
   | "ip-limit"
+  | "browser-limit"
   | "budget"
   | "nuance-down"
   | "low-balance"
@@ -89,19 +100,24 @@ export type Deps = {
   nuance: NuanceApi | null
   /** Hashed client address (lib/chat-request.ts clientKey). Never the address. */
   clientKey: string
+  /** The browser's avatar_visitor cookie, a random UUID the server issued.
+   *  Also the end_user_id Nuance gets. */
+  browserKey: string
   now?: number
   caps?: typeof AVATAR_CAPS
   newTicket?: () => string
   /** False only off production (the session route passes !avatarDebug()):
-   *  Edwin testing on a preview kept hitting his own per-IP limit (22 Dec
-   *  2026). The daily budget and Nuance's balance still apply there. */
-  ipLimit?: boolean
+   *  Edwin testing on a preview kept hitting his own limit (22 Dec 2026).
+   *  Lifts the per-browser and per-IP counts; the daily budget and Nuance's
+   *  balance still apply there. */
+  visitorLimits?: boolean
 }
 
 const day = (now: number) => new Date(now).toISOString().slice(0, 10)
 export const KEYS = {
   disabled: "avatar:disabled",
   ip: (d: string, k: string) => `avatar:ip:${d}:${k}`,
+  browser: (d: string, k: string) => `avatar:browser:${d}:${k}`,
   budget: (d: string) => `avatar:budget:${d}`,
   ticket: (t: string) => `avatar:ticket:${t}`,
   usageOk: "avatar:usage-ok",
@@ -148,6 +164,8 @@ export async function admit(deps: Deps): Promise<Admission> {
 
   const d = day(now)
   const ipKey = KEYS.ip(d, deps.clientKey)
+  const browserKey = KEYS.browser(d, deps.browserKey)
+  const counted = deps.visitorLimits !== false
   const budgetKey = KEYS.budget(d)
   const undo: (() => Promise<unknown>)[] = []
   // `detail` is what Nuance said, for the preview's failure panel only; the
@@ -160,12 +178,16 @@ export async function admit(deps: Deps): Promise<Admission> {
   try {
     if (await store.get(KEYS.disabled)) return refuse(503, "disabled")
 
-    // 2. Per IP. Counted first and rolled back on any later refusal. Not on
-    //    a preview (deps.ipLimit false): there it is Edwin, testing.
-    if (deps.ipLimit !== false) {
-      const mine = await store.incrBy(ipKey, 1, 2 * 86_400)
+    // 2. Per browser, then the per-IP backstop. Counted first and rolled
+    //    back on any later refusal. Not on a preview (visitorLimits false):
+    //    there it is Edwin, testing.
+    if (counted) {
+      const mine = await store.incrBy(browserKey, 1, 2 * 86_400)
+      undo.push(() => store.incrBy(browserKey, -1, 2 * 86_400))
+      if (mine > caps.perBrowserPerDay) return refuse(429, "browser-limit")
+      const ours = await store.incrBy(ipKey, 1, 2 * 86_400)
       undo.push(() => store.incrBy(ipKey, -1, 2 * 86_400))
-      if (mine > caps.perIpPerDay) return refuse(429, "ip-limit")
+      if (ours > caps.perIpPerDay) return refuse(429, "ip-limit")
     }
 
     // 3. The day's budget, charged at the full session length.
@@ -189,9 +211,9 @@ export async function admit(deps: Deps): Promise<Admission> {
 
   let token: string
   try {
-    // end_user_id: the hashed address, so Nuance's per-user pause after
+    // end_user_id: the browser's cookie, so Nuance's per-user pause after
     // policy endings lands on that visitor and not on the whole site.
-    token = (await nuance.mint(`web-${deps.clientKey}`)).token
+    token = (await nuance.mint(`web-${deps.browserKey}`)).token
   } catch (e) {
     const code = e instanceof NuanceError ? e.code : null
     const detail = e instanceof Error ? e.message : String(e)
@@ -206,7 +228,9 @@ export async function admit(deps: Deps): Promise<Admission> {
 
   const ticket = (deps.newTicket ?? (() => crypto.randomUUID()))()
   try {
-    await store.set(KEYS.ticket(ticket), JSON.stringify({ at: now }), caps.ticketSeconds)
+    // What this mint counted, so refundUnused can hand it back.
+    const t: Ticket = { at: now, ...(counted ? { refund: [browserKey, ipKey] } : {}) }
+    await store.set(KEYS.ticket(ticket), JSON.stringify(t), caps.ticketSeconds)
   } catch {
     // The token is minted but unbound: the session can run, its transcript
     // cannot be recorded. Refusing would waste the mint; the budget already
@@ -218,13 +242,13 @@ export async function admit(deps: Deps): Promise<Admission> {
 /** Whether to show the panel at all. No IP check — that is per click — and
  *  Nuance's numbers are cached for a minute in the store, so page views do
  *  not become /usage calls. */
-export async function availability(deps: Omit<Deps, "clientKey">): Promise<boolean> {
+export async function availability(deps: Omit<Deps, "clientKey" | "browserKey">): Promise<boolean> {
   return (await availabilityVerdict(deps)) === "ok"
 }
 
 /** Why the panel is or is not offered: "ok", or the reason, with the
  *  Nuance code that disabled it. Shown on the preview's failure panel. */
-export async function availabilityVerdict(deps: Omit<Deps, "clientKey">): Promise<string> {
+export async function availabilityVerdict(deps: Omit<Deps, "clientKey" | "browserKey">): Promise<string> {
   const caps = deps.caps ?? AVATAR_CAPS
   const now = deps.now ?? Date.now()
   if (!deps.enabled) return "off"
@@ -255,7 +279,7 @@ export async function sweepOverlong(nuance: NuanceApi, now: number, caps: typeof
   }
 }
 
-type Ticket = { at: number; id?: string }
+type Ticket = { at: number; id?: string; refund?: string[] }
 
 async function readTicket(store: Store, ticket: unknown): Promise<Ticket | null> {
   if (typeof ticket !== "string" || !UUID.test(ticket)) return null
@@ -274,6 +298,21 @@ export async function recordStarted(store: Store, ticket: unknown, id: unknown, 
     // Due for its transcript a few minutes on: after the longest session.
     await store.zadd(KEYS.pending, now + (AVATAR_CAPS.sessionSeconds + 60) * 1000, `${id}|${now}`)
   }
+  return true
+}
+
+/** A call that never started is handed back (Edwin, 22 Dec 2026): a
+ *  blocked microphone or a failed connect should not cost the visitor one of
+ *  their calls. "Never started" means no conversation was ever reported for
+ *  the ticket (recordStarted). Hands back the per-browser and per-IP counts
+ *  — NOT the budget, which stays charged — and spends the ticket, so it
+ *  works once. A modified client that starts a conversation and never
+ *  reports it gets its count back; the budget still bounds what that costs. */
+export async function refundUnused(store: Store, ticket: unknown): Promise<boolean> {
+  const t = await readTicket(store, ticket)
+  if (!t || t.id) return false
+  await store.del(KEYS.ticket(ticket as string))
+  for (const key of t.refund ?? []) await store.incrBy(key, -1, 2 * 86_400)
   return true
 }
 

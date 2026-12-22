@@ -167,10 +167,21 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
     }
   }, [])
 
+  // Whether a conversation was reported for this ticket. If none was when
+  // the call ends, it never started, and its count is handed back.
+  const startedRef = useRef(false)
+  const refundIfUnused = useCallback(() => {
+    const ticket = ticketRef.current
+    if (!ticket || startedRef.current || fakeRef.current) return
+    ticketRef.current = null
+    void fetch("/api/avatar/unused", { method: "POST", body: JSON.stringify({ ticket }), keepalive: true }).catch(() => {})
+  }, [])
+
   const report = useCallback((path: "started" | "end", beacon = false) => {
     const id = liveRef.current?.id
     const ticket = ticketRef.current
     if (!id || !ticket || fakeRef.current) return
+    if (path === "started") startedRef.current = true
     const body = JSON.stringify({ ticket, id })
     if (beacon) navigator.sendBeacon(`/api/avatar/${path}`, body)
     else void fetch(`/api/avatar/${path}`, { method: "POST", body, keepalive: true }).catch(() => {})
@@ -182,13 +193,14 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
       if (endedRef.current) return
       endedRef.current = true
       report("end")
+      refundIfUnused()
       void liveRef.current?.disconnect().catch(() => {})
       liveRef.current = null
       setEndMessage(message)
       if (to === "hidden") hide(message ?? "The call ended with a failure.")
       else setState(to)
     },
-    [report, hide]
+    [report, hide, refundIfUnused]
   )
 
   // Closing the tab mid-call ends the call on both sides.
@@ -262,6 +274,7 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
     }
     ticketRef.current = minted.ticket ?? null
     fakeRef.current = minted.fake === true
+    startedRef.current = false
 
     let live: Live
     try {
@@ -270,7 +283,8 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
         fakeRef.current
       )
     } catch (e) {
-      hide(`Could not load the Nuance SDK: ${String(e)}`)
+      refundIfUnused()
+      hide(`Could not load the Nuance SDK: ${String(e)}. Not counted: handed back.`)
       return
     }
     liveRef.current = live
@@ -294,7 +308,7 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
         open()
       }
       if (e.type === "session-ended") {
-        if (e.reason === "refused") finish("hidden", `Nuance refused the conversation: ${e.message ?? "no message"}. This one WAS counted against today's calls (the token was issued); nothing billed unless she started.`)
+        if (e.reason === "refused") finish("hidden", `Nuance refused the conversation: ${e.message ?? "no message"}. ${startedRef.current ? "Counted against today's calls" : "Not counted: handed back"}; nothing billed unless she started.`)
         else if (e.reason === "policy-violation" || e.reason === "age-check") finish("ended", e.message ?? null)
         else finish("ended")
       }
@@ -329,7 +343,7 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
       const err = e as Error
       finish(
         err?.name === "MediaAccessError" ? "rest" : "hidden",
-        `Connecting failed: ${err?.name ?? "Error"}: ${err?.message ?? String(e)}. Counted against today's calls (the token was issued); nothing billed — she never started.`
+        `Connecting failed: ${err?.name ?? "Error"}: ${err?.message ?? String(e)}. ${startedRef.current ? "Counted against today's calls (a conversation was created)" : "Not counted: handed back"}; nothing billed — she never started.`
       )
     }
   }, [camera, answer, finish, report])

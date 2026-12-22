@@ -325,14 +325,16 @@ await (async () => {
     return { m, store: m.store, nuance: fakeNuance(over) }
   }
   const go = (s, key = "aaaa", extra = {}) =>
-    admit({ enabled: true, store: s.store, nuance: s.nuance, clientKey: key, now: DAY, newTicket: () => crypto.randomUUID(), ...extra })
+    admit({ enabled: true, store: s.store, nuance: s.nuance, clientKey: key, browserKey: key, now: DAY, newTicket: () => crypto.randomUUID(), ...extra })
   const budgetOf = async (s) => Number((await s.store.get(KEYS.budget("2026-12-19"))) ?? 0)
   const ipOf = async (s, key = "aaaa") => Number((await s.store.get(KEYS.ip("2026-12-19", key))) ?? 0)
+  const browserOf = async (s, key = "aaaa") => Number((await s.store.get(KEYS.browser("2026-12-19", key))) ?? 0)
   const expect = (name, cond, detail = "") => { ran++; if (!cond) problems.push(`avatar ${name}${detail ? ` — ${detail}` : ""}`) }
 
   // ── The caps are numbers someone chose, inside bounds someone argued ──
   expect("session length is 60 s to a minute under the overlong bound", CAPS.sessionSeconds >= 60 && CAPS.sessionSeconds + 60 <= CAPS.overlongSeconds, `${CAPS.sessionSeconds} vs ${CAPS.overlongSeconds}`)
-  expect("per-IP limit is 1–5 a day", CAPS.perIpPerDay >= 1 && CAPS.perIpPerDay <= 5, `${CAPS.perIpPerDay}`)
+  expect("per-browser limit is 1–5 a day", CAPS.perBrowserPerDay >= 1 && CAPS.perBrowserPerDay <= 5, `${CAPS.perBrowserPerDay}`)
+  expect("the per-IP backstop is high: 3 browsers' worth or more, at most 20", CAPS.perIpPerDay >= 3 * CAPS.perBrowserPerDay && CAPS.perIpPerDay <= 20, `${CAPS.perIpPerDay}`)
   expect("daily budget is one session to 60 minutes", CAPS.dailyBudgetSeconds >= CAPS.sessionSeconds && CAPS.dailyBudgetSeconds <= 3600, `${CAPS.dailyBudgetSeconds}`)
   expect("a reserve of at least $1 is kept", CAPS.reserveMicroUsd >= 1_000_000, `${CAPS.reserveMicroUsd}`)
   expect("at least one slot is kept free", CAPS.keepFreeSessions >= 1)
@@ -352,22 +354,55 @@ await (async () => {
     expect("an ordinary click mints", r.ok && r.token === "st_1", JSON.stringify(r))
     expect("the session length handed to the page is the cap", r.ok && r.maxSessionSeconds === CAPS.sessionSeconds)
     expect("the budget is charged the full session at mint", (await budgetOf(s)) === CAPS.sessionSeconds, `${await budgetOf(s)}`)
-    expect("the end user is the hashed key, never an address", s.nuance.mints[0] === "web-aaaa", s.nuance.mints[0])
+    expect("the end user is the browser's cookie id, never an address", s.nuance.mints[0] === "web-aaaa", s.nuance.mints[0])
     expect("a ticket is issued and stored", r.ok && (await s.store.get(KEYS.ticket(r.ticket))) !== null)
   }
 
-  // ── 2. Per IP ──
+  // ── 2. Per browser, with a per-IP backstop (Edwin, 22 Dec 2026) ──
   {
     const s = setup()
-    for (let i = 0; i < CAPS.perIpPerDay; i++) await go(s)
+    for (let i = 0; i < CAPS.perBrowserPerDay; i++) await go(s, "ip1", { browserKey: "b1" })
     const before = await budgetOf(s)
-    const r = await go(s)
-    expect("per-IP: one more than the limit is refused 429", !r.ok && r.status === 429 && r.reason === "ip-limit", JSON.stringify(r))
-    expect("per-IP: the refusal minted nothing", s.nuance.mints.length === CAPS.perIpPerDay)
-    expect("per-IP: the refusal charged no budget", (await budgetOf(s)) === before)
-    expect("per-IP: another visitor is unaffected", (await go(s, "bbbb")).ok)
-    const tomorrow = await admit({ enabled: true, store: s.store, nuance: s.nuance, clientKey: "aaaa", now: DAY + 86_400_000 })
-    expect("per-IP: the next UTC day starts over", tomorrow.ok, JSON.stringify(tomorrow))
+    const r = await go(s, "ip1", { browserKey: "b1" })
+    expect("per-browser: one more than the limit is refused 429", !r.ok && r.status === 429 && r.reason === "browser-limit", JSON.stringify(r))
+    expect("per-browser: the refusal minted nothing", s.nuance.mints.length === CAPS.perBrowserPerDay)
+    expect("per-browser: the refusal charged no budget", (await budgetOf(s)) === before)
+    expect("per-browser: the refusal did not count against the address", (await ipOf(s, "ip1")) === CAPS.perBrowserPerDay)
+    expect("per-browser: a colleague on the same network is unaffected", (await go(s, "ip1", { browserKey: "b2" })).ok)
+    const tomorrow = await admit({ enabled: true, store: s.store, nuance: s.nuance, clientKey: "ip1", browserKey: "b1", now: DAY + 86_400_000 })
+    expect("per-browser: the next UTC day starts over", tomorrow.ok, JSON.stringify(tomorrow))
+  }
+  {
+    // A client that drops its cookie every time: the address backstop.
+    const s = setup()
+    const big = { ...CAPS, dailyBudgetSeconds: 3600 * 24 }
+    let ok = 0, refusal = null
+    for (let i = 0; i < CAPS.perIpPerDay + 3; i++) {
+      const r = await go(s, "ip1", { browserKey: `fresh-${i}`, caps: big })
+      if (r.ok) ok++
+      else { refusal = r; break }
+    }
+    expect("per-IP backstop: holds against fresh cookies", ok === CAPS.perIpPerDay && refusal?.reason === "ip-limit", `${ok} ${JSON.stringify(refusal)}`)
+    expect("per-IP backstop: the refusal is rolled back from its browser", Number((await s.store.get(KEYS.browser("2026-12-19", `fresh-${CAPS.perIpPerDay}`))) ?? 0) === 0)
+  }
+  // ── 2c. A call that never started is handed back ──
+  {
+    const { refundUnused } = await import("../lib/avatar/caps.ts")
+    const s = setup()
+    const r = await go(s, "ip1", { browserKey: "b1" })
+    const spent = await budgetOf(s)
+    expect("refund: a never-started call hands back its counts", r.ok && (await refundUnused(s.store, r.ticket)) && (await browserOf(s, "b1")) === 0 && (await ipOf(s, "ip1")) === 0)
+    expect("refund: the budget stays charged", (await budgetOf(s)) === spent && spent === CAPS.sessionSeconds)
+    expect("refund: only once", !(await refundUnused(s.store, r.ticket)) && (await browserOf(s, "b1")) === 0)
+    const r2 = await go(s, "ip1", { browserKey: "b1" })
+    await recordStarted(s.store, r2.ticket, "11111111-1111-4111-8111-111111111111")
+    expect("refund: not for a call that started", !(await refundUnused(s.store, r2.ticket)) && (await browserOf(s, "b1")) === 1)
+    expect("refund: not for a ticket that is not ours", !(await refundUnused(s.store, crypto.randomUUID())) && !(await refundUnused(s.store, "../x")))
+    const p = setup()
+    const r3 = await go(p, "ip1", { browserKey: "b1", visitorLimits: false })
+    expect("refund: a preview call counted nothing, so hands back nothing", r3.ok && (await refundUnused(p.store, r3.ticket)) && (await browserOf(p, "b1")) === 0 && (await ipOf(p, "ip1")) === 0)
+    const panel = readFileSync("components/avatar/avatar-panel.tsx", "utf8")
+    expect("refund: the panel asks for it whenever a call ends unstarted", /report\("end"\)\s*\n\s*refundIfUnused\(\)/.test(panel) && /startedRef\.current \|\| fakeRef\.current\) return/.test(panel))
   }
 
   // ── 3. The daily budget ──
@@ -528,14 +563,24 @@ await (async () => {
     const s = setup()
     let ok = 0, refusal = null
     for (let i = 0; i < 20; i++) {
-      const r = await go(s, "edwin", { ipLimit: false })
+      const r = await go(s, "edwin", { visitorLimits: false })
       if (r.ok) ok++
       else { refusal = r; break }
     }
-    expect("preview: one address past its per-IP limit", ok > CAPS.perIpPerDay, `${ok}`)
+    expect("preview: one browser past its limit", ok > CAPS.perBrowserPerDay, `${ok}`)
     expect("preview: still stopped by the day's budget", refusal?.reason === "budget" && ok === Math.floor(CAPS.dailyBudgetSeconds / CAPS.sessionSeconds), JSON.stringify(refusal))
     const session = readFileSync("app/api/avatar/session/route.ts", "utf8")
-    expect("preview: the session route lifts the limit only under avatarDebug", /ipLimit: !avatarDebug\(\)/.test(session) && (session.match(/ipLimit/g) ?? []).length === 1)
+    expect("preview: the session route lifts the limit only under avatarDebug", /visitorLimits: !avatarDebug\(\)/.test(session) && (session.match(/visitorLimits/g) ?? []).length === 1)
+  }
+
+  // ── The visitor cookie: random, ours, HttpOnly, scoped (22 Dec) ──
+  {
+    const session = readFileSync("app/api/avatar/session/route.ts", "utf8")
+    const cookie = session.match(/`\$\{COOKIE\}=\$\{id\};([^`]*)`/)?.[1] ?? ""
+    expect("cookie: HttpOnly, Secure, SameSite=Lax, scoped to /api/avatar, 2 days", ["HttpOnly", "Secure", "SameSite=Lax", "Path=/api/avatar", "Max-Age=${2 * 86_400}"].every((a) => cookie.includes(a)), cookie)
+    expect("cookie: its value is a UUID the route made, and a foreign one is replaced", /UUID_RE\.test\(raw\) \? \{ id: raw, fresh: false \} : \{ id: crypto\.randomUUID\(\), fresh: true \}/.test(session))
+    expect("cookie: set only when new", /if \(visitor\.fresh\) res\.headers\.append\("Set-Cookie"/.test(session))
+    expect("cookie: it, not the address, is what the per-browser limit counts", /browserKey: visitor\.id,/.test(session))
   }
 
   // ── Silence ends a call (Edwin, 22 Dec 2026): Nuance has no idle timeout,

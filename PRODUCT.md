@@ -176,6 +176,17 @@ context but has no way to ask for one. So it is supplied, not discovered.
     refusal with Nuance's own words, or the browser's connect error — and
     says whether the attempt counted against the day's calls. On production
     a visitor still sees nothing (`avatarDebug`, held by check:api).
+  - **The per-visitor limit counts browsers, not addresses** (22 December,
+    Edwin's call): 2 calls a day per browser, by a random first-party
+    cookie (`avatar_visitor`, HttpOnly, set when Start is clicked), which
+    is also the end_user_id Nuance gets. Per-IP could not tell one person
+    calling twice from two colleagues on one office network. Clearing
+    cookies gets round it — accepted, because the daily budget caps the
+    spend either way. A per-IP cap of 8 stays as an abuse backstop only.
+  - **A call that never started is handed back** (22 December): a blocked
+    microphone or failed connect returns the visitor's call (and the
+    address's), once per ticket, if no conversation was ever reported. The
+    day's budget stays charged.
   - **No per-visitor limit on a preview** (22 December): testing kept
     hitting it. The day's budget and Nuance's balance still apply there,
     and if the preview and production share a Supabase project, preview
