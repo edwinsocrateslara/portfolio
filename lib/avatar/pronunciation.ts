@@ -33,9 +33,11 @@ export const PRONUNCIATION: readonly (readonly [string, string])[] = [
   ["Supabase", "Soo-puh-base"],
   ["shadcn", "shad C N"],
   ["Socrates", "Sock-ruh-teez"],
-  ["edwinsocrateslara (in his email, LinkedIn and site addresses)", "edwin socrates lara"],
-  ["edwinsocrateslara@gmail.com", "edwin socrates lara at gmail dot com"],
-  ["edwinsocrateslara.com", "edwin socrates lara dot com"],
+  // Edwin, 22 Dec 2026: "Lara is pronounced LAH-ruh".
+  ["Lara", "Lah-ruh"],
+  ["edwinsocrateslara (in his email, LinkedIn and site addresses)", "edwin socrates lah-ruh"],
+  ["edwinsocrateslara@gmail.com", "edwin socrates lah-ruh at gmail dot com"],
+  ["edwinsocrateslara.com", "edwin socrates lah-ruh dot com"],
   ["VW", "Volkswagen"],
   ["FutureFit", "Future Fit"],
   ["SideBar", "Sidebar"],
@@ -65,10 +67,12 @@ export const PRONUNCIATION: readonly (readonly [string, string])[] = [
 /** Respelling -> written word, for her captions. `exact` entries match only
  *  as written (case and all); the rest match regardless of case. */
 export const CAPTION: readonly { spoken: string; written: string; exact?: true }[] = [
-  { spoken: "edwin socrates lara at gmail dot com", written: "edwinsocrateslara@gmail.com" },
-  { spoken: "edwin socrates lara dot com", written: "edwinsocrateslara.com" },
-  // Lower case only: "Edwin Socrates Lara", capitalised, is his name.
-  { spoken: "edwin socrates lara", written: "edwinsocrateslara", exact: true },
+  { spoken: "edwin socrates lah-ruh at gmail dot com", written: "edwinsocrateslara@gmail.com" },
+  { spoken: "edwin socrates lah-ruh dot com", written: "edwinsocrateslara.com" },
+  // Lower case only: "Edwin Socrates Lah-ruh", capitalised, is his name,
+  // which the "Lah-ruh" entry below turns back into "Lara".
+  { spoken: "edwin socrates lah-ruh", written: "edwinsocrateslara", exact: true },
+  { spoken: "Lah-ruh", written: "Lara" },
   // Only with "Complex": a plain "Network" is an English word.
   { spoken: "Complex Network", written: "Complex NTWRK", exact: true },
   { spoken: "Coin-lee", written: "Coinley" },

@@ -127,11 +127,15 @@ export function reviewedText(): string {
  *    journaling pilot gives this face. The persona id stays "mira". Shown to
  *    him the same day. No token has been minted with it yet; the first mint
  *    is Nuance's review.
- *  - 22 Dec 2026, 65d1e4f9…: THE CURRENT TEXT. APPROVED BY EDWIN, 22 Dec,
+ *  - 22 Dec 2026, 65d1e4f9…: APPROVED BY EDWIN, 22 Dec,
  *    after his first test calls: the whole served document in the prompt
  *    (read_section removed), paragraphs on leading the conversation and on
  *    full answers, the "check the whole document" line, and the
  *    pronunciation guide. Lara is not in the guide yet: Edwin's choice of
- *    pronunciation did not come through, and adding it is a new review. */
-export const APPROVED_FINGERPRINT = "65d1e4f97e87da5a8c5ce0f5fa9a92571710025b1af6a4c9d3e6c8cf3d91d798"
+ *    pronunciation did not come through, and adding it is a new review.
+ *  - 22 Dec 2026, 77eed3af…: THE CURRENT TEXT. 65d1e4f9… plus the change
+ *    Edwin directed: "Lara is pronounced LAH-ruh" — a "Lara -> Lah-ruh"
+ *    entry, and the three address respellings saying "lah-ruh" to match.
+ *    Edwin asked for it pushed; the next mint is Nuance's review. */
+export const APPROVED_FINGERPRINT = "77eed3afda62dac469cc468e1734f4d7fac72c9a15e0db8783f04bdef98b2a6b"
 
