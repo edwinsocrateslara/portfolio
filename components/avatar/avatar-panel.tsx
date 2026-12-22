@@ -44,15 +44,20 @@ import {
   AI_DISCLOSURE,
   CRISIS_LINE,
   LABELS,
+  NOTICE_LINE,
   OPENING_INSTRUCTION,
   PRIVACY_NOTICE,
   RESTING_LINE,
 } from "@/lib/avatar/copy"
 import { resolveLink, type Surfaced } from "@/lib/avatar/links"
+import { UserRound, Video, VideoOff } from "lucide-react"
 import { createLive, type Live } from "./live"
+import { IDLE_SECONDS, idleSaw, idleStart, isIdle, type IdleState } from "@/lib/avatar/idle"
+import { writtenForm } from "@/lib/avatar/pronunciation"
 
 /** "away": not offered at this window size (see OFFERED); comes back if the
- *  window grows. "hidden": refused, failed or dismissed — for the visit. */
+ *  window grows. "hidden": refused or failed — for the visit. "consent": the
+ *  call window, open, before Start. */
 type State = "checking" | "away" | "hidden" | "rest" | "consent" | "starting" | "live" | "ended"
 
 
@@ -72,7 +77,6 @@ const GAP = 16
 /** The ratio a video element is showing, or null before its first frame. */
 const ratioOf = (v: HTMLVideoElement) => (v.videoWidth > 0 && v.videoHeight > 0 ? v.videoWidth / v.videoHeight : null)
 
-const DISMISSED = "avatar-panel-dismissed"
 /** Where the panel is OFFERED: any desktop-width window, whatever its
  *  height (Edwin, 22 Dec 2026). A height guard was built and removed the
  *  same day — at the 896px it needed, Edwin's own browser window (764 tall)
@@ -89,6 +93,7 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
   const [caption, setCaption] = useState("")
   const [links, setLinks] = useState<Surfaced[]>([])
   const [endMessage, setEndMessage] = useState<string | null>(null)
+  const [details, setDetails] = useState(false)
 
   const liveRef = useRef<Live | null>(null)
   const ticketRef = useRef<string | null>(null)
@@ -104,6 +109,7 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
   const stageRef = useRef<HTMLDivElement>(null)
   const captionRef = useRef<HTMLParagraphElement>(null)
   const captionClosed = useRef(true)
+  const idleRef = useRef<IdleState>(idleStart(0))
 
   const stateRef = useRef<State>(state)
   useEffect(() => {
@@ -115,11 +121,9 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
   // that widens into OFFERED gets the panel then, one that narrows out of it
   // loses the resting tile. A call is ended only by dropping to phone width
   // (below); a short window caps the working size under the header instead.
+  // There is no way to dismiss it (Edwin, 22 Dec 2026): the panel is always
+  // there.
   useEffect(() => {
-    if (sessionStorage.getItem(DISMISSED)) {
-      setState("hidden")
-      return
-    }
     const offered = window.matchMedia(OFFERED)
     let cancelled = false
     let available: boolean | null = null
@@ -207,18 +211,6 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
         } else {
           output = { error: { message: "No such project or page. Use a slug from the document, or resume, case-study or about." } }
         }
-      } else if (call.name === "read_section") {
-        try {
-          const res = await fetch("/api/avatar/tool", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name: call.name, arguments: call.arguments }),
-            signal: AbortSignal.timeout(8_000),
-          })
-          output = (await res.json()) as ToolOutput
-        } catch {
-          output = { error: { message: "The document could not be read just now." } }
-        }
       } else {
         output = { error: { message: "Unknown tool." } }
       }
@@ -288,7 +280,9 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
       if (e.type === "state-changed" && e.state === "disconnected") finish("ended")
     })
     live.onInterfaceEvent((e) => {
+      idleRef.current = idleSaw(idleRef.current, String(e.type), Date.now())
       if (e.type === "session.started") {
+        idleRef.current = idleStart(Date.now())
         started = true
         open()
       }
@@ -318,11 +312,13 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
 
   // Amelia's frame: her ratio, as large as fits beside the side column. Re-fit
   // when the ratio becomes known and if the stage's box changes (a capped
-  // panel on a short window).
+  // panel on a short window). The window is the same before Start and during
+  // the call: clicking the tile puts the visitor straight into it.
   const inCall = state === "starting" || state === "live"
+  const inWindow = state === "consent" || inCall
   useEffect(() => {
     const stage = stageRef.current
-    if (!inCall || !stage) return
+    if (!inWindow || !stage) return
     const r = ratio ?? ASSUMED_RATIO
     const fit = () => {
       const availW = stage.clientWidth - SIDE_MIN - GAP
@@ -334,7 +330,19 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
     const ro = new ResizeObserver(fit)
     ro.observe(stage)
     return () => ro.disconnect()
-  }, [inCall, ratio])
+  }, [inWindow, ratio])
+
+  // A call nobody is in ends itself (lib/avatar/idle.ts). The fake can be
+  // told a shorter limit, for the gates.
+  useEffect(() => {
+    if (state !== "live") return
+    const fakeSeconds = fakeRef.current ? Number(sessionStorage.getItem("avatar-idle-seconds")) : 0
+    const seconds = fakeSeconds > 0 ? fakeSeconds : IDLE_SECONDS
+    const t = setInterval(() => {
+      if (isIdle(idleRef.current, Date.now(), seconds)) finish("ended", LABELS.idleEnded)
+    }, 1000)
+    return () => clearInterval(t)
+  }, [state, finish])
 
   // Her latest words stay in view: the caption box scrolls to its end.
   useEffect(() => {
@@ -348,9 +356,23 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
     setMuted(next)
   }, [muted])
 
-  const dismiss = useCallback(() => {
-    sessionStorage.setItem(DISMISSED, "1")
-    setState("hidden")
+  // The camera starts OFF (Edwin, 22 Dec 2026) and is one toggle, before the
+  // call and during it.
+  const toggleCamera = useCallback(async () => {
+    const next = !camera
+    const live = liveRef.current
+    if (live) await live.setCamera(next).catch(() => {})
+    setCamera(next)
+  }, [camera])
+  // A self-view mounted mid-call needs the track attached to it.
+  useEffect(() => {
+    liveRef.current?.attach(videoRef.current, audioRef.current, selfRef.current)
+  }, [camera])
+
+  const openWindow = useCallback(() => {
+    setCamera(false)
+    setDetails(false)
+    setState("consent")
   }, [])
 
   if (state === "checking" || state === "hidden" || state === "away") return null
@@ -378,40 +400,24 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
     >
       {state === "rest" && (
         <>
-          <p className="type-body avatar-line">{RESTING_LINE}</p>
-          <div className="avatar-actions">
-            <button type="button" className="type-action avatar-btn" data-primary onClick={() => setState("consent")}>
-              {LABELS.open}
-            </button>
-            <button type="button" className="type-action avatar-btn" onClick={dismiss}>
-              {LABELS.dismiss}
-            </button>
-          </div>
+          {/* A tile in video dimensions, so it reads as a video call — and
+              no picture of her: Nuance's Developer Agreement §2.3(a)(xiv)
+              forbids using the avatar's image apart from the avatar. A
+              neutral figure stands in for the face. */}
+          <button type="button" className="avatar-tile" data-primary onClick={openWindow}>
+            <span className="avatar-tile-frame" aria-hidden="true">
+              <UserRound className="avatar-tile-figure" strokeWidth={1.25} />
+              <span className="avatar-tile-cam">
+                <Video size={16} strokeWidth={1.5} />
+              </span>
+            </span>
+            <span className="type-action avatar-tile-label">{LABELS.open}</span>
+          </button>
+          <p className="type-caption avatar-line avatar-rest-line">{RESTING_LINE}</p>
         </>
       )}
 
-      {state === "consent" && (
-        <>
-          <div className="avatar-consent">
-            <p className="type-caption avatar-notice">{PRIVACY_NOTICE}</p>
-            <label className="type-caption avatar-check">
-              <input type="checkbox" checked={camera} onChange={(e) => setCamera(e.target.checked)} />
-              {LABELS.camera}
-            </label>
-            <p className="type-caption avatar-crisis">{CRISIS_LINE}</p>
-          </div>
-          <div className="avatar-actions">
-            <button type="button" className="type-action avatar-btn" data-primary onClick={() => void start()}>
-              {LABELS.start}
-            </button>
-            <button type="button" className="type-action avatar-btn" onClick={() => setState("rest")}>
-              {LABELS.notNow}
-            </button>
-          </div>
-        </>
-      )}
-
-      {inCall && (
+      {inWindow && (
         <>
           <div className="avatar-stage" ref={stageRef}>
             {/* The persona's video, whole: never cropped, never covered, not
@@ -424,23 +430,33 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
               className="avatar-video-frame"
               style={frame ? { width: frame.w, height: frame.h } : undefined}
             >
-              <video
-                ref={videoRef}
-                className="avatar-video"
-                autoPlay
-                playsInline
-                aria-label={LABELS.videoLabel}
-                onLoadedMetadata={(e) => setRatio(ratioOf(e.currentTarget))}
-                onResize={(e) => setRatio(ratioOf(e.currentTarget))}
-              />
-              <audio ref={audioRef} autoPlay />
+              {inCall ? (
+                <>
+                  <video
+                    ref={videoRef}
+                    className="avatar-video"
+                    autoPlay
+                    playsInline
+                    aria-label={LABELS.videoLabel}
+                    onLoadedMetadata={(e) => setRatio(ratioOf(e.currentTarget))}
+                    onResize={(e) => setRatio(ratioOf(e.currentTarget))}
+                  />
+                  <audio ref={audioRef} autoPlay />
+                </>
+              ) : (
+                // Before Start: the empty frame, with the tile's figure.
+                <span className="avatar-frame-empty" aria-hidden="true">
+                  <UserRound className="avatar-tile-figure" strokeWidth={1.25} />
+                </span>
+              )}
             </div>
             <div className="avatar-side">
-              {/* Beside her video, never over it, for the whole call. */}
+              {/* Beside her video, never over it, from the moment the window
+                  opens to the end of the call. */}
               <p className="type-caption avatar-disclosure" data-ai-disclosure>
                 {AI_DISCLOSURE}
               </p>
-              {camera && (
+              {camera && inCall && (
                 <div className="avatar-self-frame" style={{ aspectRatio: selfRatio ?? ASSUMED_SELF_RATIO }}>
                   <video
                     ref={selfRef}
@@ -454,9 +470,28 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
                   />
                 </div>
               )}
+              {state === "consent" && (
+                // Where the privacy paragraph was: one line, before anything
+                // is sent, and the full text behind its link (Edwin).
+                <div className="avatar-notice-block">
+                  <p className="type-caption avatar-notice" data-notice-line>
+                    {NOTICE_LINE}{" "}
+                    <button
+                      type="button"
+                      className="type-caption avatar-link"
+                      aria-expanded={details}
+                      onClick={() => setDetails((d) => !d)}
+                    >
+                      {LABELS.details}
+                    </button>
+                  </p>
+                  {details && <p className="type-caption avatar-notice">{PRIVACY_NOTICE}</p>}
+                </div>
+              )}
               {state === "starting" && <p className="type-caption avatar-line">{LABELS.connecting}</p>}
               <p ref={captionRef} className="type-caption avatar-caption" aria-live="polite">
-                {caption.trim()}
+                {/* Her words as written, not as respelled for her voice. */}
+                {writtenForm(caption.trim())}
               </p>
               {linkList}
             </div>
@@ -464,14 +499,37 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
           <div className="avatar-footer">
             <p className="type-caption avatar-crisis">{CRISIS_LINE}</p>
             <div className="avatar-actions">
-              {state === "live" && (
-                <button type="button" className="type-action avatar-btn" aria-pressed={muted} onClick={() => void toggleMute()}>
-                  {muted ? LABELS.unmute : LABELS.mute}
-                </button>
-              )}
-              <button type="button" className="type-action avatar-btn" onClick={() => finish("ended")}>
-                {LABELS.end}
+              <button
+                type="button"
+                className="avatar-btn avatar-icon-btn"
+                aria-pressed={camera}
+                aria-label={camera ? LABELS.cameraOff : LABELS.cameraOn}
+                title={camera ? LABELS.cameraOff : LABELS.cameraOn}
+                onClick={() => void toggleCamera()}
+              >
+                {camera ? <Video size={16} strokeWidth={1.5} /> : <VideoOff size={16} strokeWidth={1.5} />}
               </button>
+              {state === "consent" ? (
+                <>
+                  <button type="button" className="type-action avatar-btn" data-primary onClick={() => void start()}>
+                    {LABELS.start}
+                  </button>
+                  <button type="button" className="type-action avatar-btn" onClick={() => setState("rest")}>
+                    {LABELS.notNow}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {state === "live" && (
+                    <button type="button" className="type-action avatar-btn" aria-pressed={muted} onClick={() => void toggleMute()}>
+                      {muted ? LABELS.unmute : LABELS.mute}
+                    </button>
+                  )}
+                  <button type="button" className="type-action avatar-btn" onClick={() => finish("ended")}>
+                    {LABELS.end}
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </>

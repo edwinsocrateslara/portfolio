@@ -3459,12 +3459,6 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
   .avatar-panel { display: none; }
 }
 .avatar-line { margin: 0; }
-.avatar-consent {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
 .avatar-notice,
 .avatar-caption {
   margin: 0;
@@ -3480,12 +3474,67 @@ a:hover > .link-ext { color: rgb(var(--bureau-text-primary)); }
   margin: 0;
   color: rgb(var(--bureau-text-primary));
 }
-.avatar-check {
+/* AT REST: a tile in video dimensions, so it reads as a video call (Edwin,
+   22 Dec 2026). 16:9, the working window's own shape. No picture of her —
+   Nuance forbids using the avatar's image apart from the avatar — so a
+   neutral figure stands in, muted, and a camera mark sits where a call
+   tile's controls would. The whole tile is the control. */
+.avatar-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(var(--bureau-text-primary));
+  text-align: left;
+  cursor: pointer;
+}
+.avatar-tile-frame,
+.avatar-frame-empty {
+  position: relative;
   display: flex;
   align-items: center;
+  justify-content: center;
+  background: rgb(var(--bureau-backdrop));
+  color: rgb(var(--bureau-text-muted));
+}
+.avatar-tile-frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--hairline);
+}
+.avatar-frame-empty {
+  width: 100%;
+  height: 100%;
+}
+.avatar-tile-figure {
+  width: 45%;
+  height: 45%;
+  max-width: var(--space-64);
+  max-height: var(--space-64);
+}
+.avatar-tile-cam {
+  position: absolute;
+  right: var(--space-8);
+  bottom: var(--space-8);
+  display: flex;
+}
+.avatar-tile:hover .avatar-tile-frame { color: rgb(var(--bureau-text-secondary)); }
+.avatar-tile:focus-visible {
+  outline: 2px solid rgb(var(--bureau-accent));
+  outline-offset: 2px;
+}
+.avatar-rest-line { color: rgb(var(--bureau-text-secondary)); }
+.avatar-notice-block {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-8);
-  color: rgb(var(--bureau-text-primary));
-  cursor: pointer;
+}
+.avatar-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 /* The stage: Amelia's frame, then the side column. Her frame's width and
    height are set inline from her video's ratio; it sits at the top. */

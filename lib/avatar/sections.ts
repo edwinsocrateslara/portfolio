@@ -1,20 +1,21 @@
-// What Amelia reads: lib/edwin-context.md, the file the chat reads, cut at its
-// headings. NOT A COPY. There is no second file, no JSON export, no build
-// step: the server reads the same markdown the chat route reads, on the same
-// path, and answers `read_section` from it. scripts/check-avatar.mjs asserts
-// that — the path, the absence of any copy, and that every section this
-// returns is a verbatim slice of the file.
+// What Amelia knows: lib/edwin-context.md, the file the chat reads. NOT A
+// COPY. There is no second file, no JSON export, no build step: the server
+// reads the same markdown the chat route reads, on the same path, and puts
+// it — whole, minus what is not on the site — in her system prompt
+// (persona.ts). scripts/check-avatar.mjs asserts that: the path, the absence
+// of any copy, and that the prompt carries the served file verbatim.
 //
-// WHY SECTIONS AND NOT THE WHOLE FILE. Nuance's system_prompt is capped at
-// 64,000 characters and the document is larger than that on its own; every
-// prompt change is also a Nuance review, capped per day. A tool result is
-// neither: up to 24,000 characters, unreviewed. So the prompt stays small and
-// static, and the document arrives one section at a time.
+// WHOLE, NOT LOOKED UP (Edwin, 22 Dec 2026). Until then she read it a
+// section at a time with a read_section tool, and in testing she looked
+// things up mid-conversation and commented on them shallowly, and once said
+// "Outside Work" was not covered without looking. The served document is
+// under Nuance's 64,000-character prompt cap, so it all goes in and the tool
+// is gone. The cost: any edit to the document is a new prompt, so a new
+// Nuance review, and check:avatar fails until the fingerprint is updated.
 //
 // MINUS WHAT IS NOT ON THE SITE. The Ideas Dashboard's blocks are cut out
-// before the document is split (lib/avatar/exclusions.ts), so they leave
-// their parent sections too. Everything served is still a verbatim slice of
-// the file; there is just less of it.
+// (lib/avatar/exclusions.ts). The sections below are still how the gates
+// see the document: every heading is a section.
 //
 // Imported by scripts/check-avatar.mjs under type-stripping
 // (scripts/ts-extensionless.mjs), so: relative imports, no parameter
@@ -23,10 +24,6 @@ import { readFileSync } from "fs"
 import { join } from "path"
 import { withoutExcluded } from "./exclusions"
 
-
-/** Under Nuance's 24,000-character tool-result limit with room to spare;
- *  the pilot's measured lookups stayed well under 8,000. */
-export const SECTION_MAX_CHARS = 8_000
 
 export type Section = {
   /** Slug of the heading, unique in the document: what the persona passes. */
@@ -79,47 +76,24 @@ export function sectionsFrom(markdown: string): Section[] {
   })
 }
 
-let cache: Section[] | null = null
+/** HTML comments (the generated-region markers) are instructions for
+ *  editors, not content: dropped, and the blank lines they leave folded. */
+const clean = (markdown: string) => markdown.replace(/<!--[\s\S]*?-->\n?/g, "").replace(/\n{3,}/g, "\n\n")
 
-/** Read at first use and kept for the life of the instance, like the chat
- *  route's module-scope read. A deploy is what changes the document. */
-export function loadSections(): Section[] {
+let cache: string | null = null
+
+/** The document as she gets it: the file, minus its exclusions and editor
+ *  comments. Read at first use and kept for the life of the instance, like
+ *  the chat route's module-scope read. A deploy is what changes it. */
+export function servedDocument(): string {
   // LITERAL ARGUMENTS, the same call the chat route makes, and check:avatar
   // asserts both. Not a spread constant: Turbopack cannot see through one,
   // warned, and traced the whole project into this route.
-  if (!cache) cache = sectionsFrom(withoutExcluded(readFileSync(join(process.cwd(), "lib", "edwin-context.md"), "utf8")))
+  if (cache === null) cache = clean(withoutExcluded(readFileSync(join(process.cwd(), "lib", "edwin-context.md"), "utf8"))).trim()
   return cache
 }
 
-/** The outline the persona gets for `read_section("index")`: id and title,
- *  indented by level. */
-export function outline(sections: Section[]): string {
-  return sections.map((s) => `${"  ".repeat(s.level - 2)}${s.id}: ${s.title}`).join("\n")
-}
-
-export type ToolResult = Record<string, unknown>
-
-/** The answer to one `read_section` call. Arguments come from the persona,
- *  so they are checked, never trusted. */
-export function answerReadSection(args: unknown, sections: Section[] = loadSections()): ToolResult {
-  const raw = args && typeof args === "object" ? (args as { section?: unknown }).section : undefined
-  const id = typeof raw === "string" ? raw.trim().toLowerCase() : ""
-  if (!id || id === "index") {
-    return { sections: outline(sections) }
-  }
-  const s = sections.find((x) => x.id === id) ?? sections.find((x) => x.id === slug(id))
-  if (!s) {
-    return { error: { message: `No section called ${id.slice(0, 80)}. Call read_section with index to see the sections.` } }
-  }
-  if (s.text.length <= SECTION_MAX_CHARS) return { id: s.id, text: s.text }
-  // Too long to send whole: the start, and the subsections to read instead.
-  const children = sections.filter(
-    (c) => c.level === s.level + 1 && s.text.includes(c.text.slice(0, 200))
-  )
-  return {
-    id: s.id,
-    text: s.text.slice(0, SECTION_MAX_CHARS),
-    truncated: true,
-    subsections: children.map((c) => `${c.id}: ${c.title}`),
-  }
+/** The served document cut at its headings: how the gates walk it. */
+export function loadSections(): Section[] {
+  return sectionsFrom(servedDocument())
 }

@@ -14,8 +14,7 @@ export const avatarEnabled = () => process.env.AVATAR_PANEL === "on"
 // ── FAKE MODE ─────────────────────────────────────────────────────────────
 // AVATAR_FAKE=1 runs a scripted conversation in the page instead of Nuance:
 // no key, no store, no credit. It exists so the panel can be looked at, and
-// the browser tools run against it, without spending money. read_section
-// still goes through the real route, so the lookups are real. REFUSED on
+// the browser tools run against it, without spending money. REFUSED on
 // Vercel production: there it is off whatever the variable says.
 export const avatarFake = () =>
   avatarEnabled() && process.env.AVATAR_FAKE === "1" && process.env.VERCEL_ENV !== "production"

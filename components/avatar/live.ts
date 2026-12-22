@@ -18,6 +18,10 @@ export type Live = {
    *  The SDK hands over both video tracks; the self-view element is ours. */
   attach(video: HTMLVideoElement | null, audio: HTMLAudioElement | null, self: HTMLVideoElement | null): void
   setMuted(muted: boolean): Promise<void>
+  /** The visitor's camera, on or off mid-call. The token keeps the camera
+   *  available; the SDK starts it with cameraEnabled and turns it on and off
+   *  with user.enableVideo() / disableVideo(). */
+  setCamera(on: boolean): Promise<void>
 }
 
 export type LiveOptions = {
@@ -57,7 +61,7 @@ export async function createLive(opts: LiveOptions, fake: boolean): Promise<Live
     }
   }
   conv.onChange((e) => {
-    if (e.type === "tracks-changed") attachNow()
+    if (e.type === "tracks-changed" || e.type === "camera-changed") attachNow()
   })
   return {
     get id() {
@@ -77,6 +81,11 @@ export async function createLive(opts: LiveOptions, fake: boolean): Promise<Live
       attachNow()
     },
     setMuted: (m) => (m ? conv.user.muteAudio() : conv.user.unmuteAudio()),
+    async setCamera(on) {
+      if (on) await conv.user.enableVideo()
+      else await conv.user.disableVideo()
+      attachNow()
+    },
   }
 }
 
@@ -87,12 +96,13 @@ export async function createLive(opts: LiveOptions, fake: boolean): Promise<Live
  *  avatar-fake-ratio overrides it ("16:9", "1:1") to try other shapes. */
 const FAKE_RATIO = "9:16"
 
-/** A scripted call: she greets, looks up the projects list (a REAL
- *  read_section round trip through the server), recommends one project with
- *  show_link, and hangs up. About 20 seconds. Video is a drawn stand-in at
+/** A scripted call: she greets, recommends one project with show_link, and
+ *  hangs up. About 20 seconds. Video is a drawn stand-in at
  *  FAKE_RATIO; with the camera on, the self-view is the browser's real camera,
  *  opened the way the SDK would. */
-function createFake(cameraEnabled: boolean): Live {
+function createFake(cameraOnAtStart: boolean): Live {
+  let cameraEnabled = cameraOnAtStart
+  let selfEl: HTMLVideoElement | null = null
   const change = new Set<(e: ConversationEvent) => void>()
   const iface = new Set<(e: Record<string, unknown>) => void>()
   const tools = new Set<(c: ToolCall) => void>()
@@ -125,6 +135,23 @@ function createFake(cameraEnabled: boolean): Live {
     emit({ type: "state-changed", state: "disconnected" })
   }
 
+  const openCamera = () => {
+    if (!selfEl || !cameraEnabled) return
+    if (camera) {
+      selfEl.srcObject = camera
+      return
+    }
+    const el = selfEl
+    void navigator.mediaDevices
+      .getUserMedia({ video: true })
+      .then((s) => {
+        if (ended || !cameraEnabled) return s.getTracks().forEach((t) => t.stop())
+        camera = s
+        el.srcObject = s
+      })
+      .catch(() => {})
+  }
+
   return {
     get id() {
       return id
@@ -151,15 +178,16 @@ function createFake(cameraEnabled: boolean): Live {
         await later(600)
         say("(Fake call.) Hi, I'm Amelia, an AI guide to Edwin's work. What are you hiring for?")
         await later(2500)
-        say("Let me check his projects.")
-        const list = await call("read_section", { section: "index" })
-        const ok = typeof list === "object" && list !== null && "sections" in list
-        await later(1500)
-        say(ok ? "His live auction work is a good place to start: chat messages per show went up 172%." : "I couldn't read the document just now.")
+        // Respelled the way the guide has her write it, so a review sees the
+        // caption put the written words back (lib/avatar/pronunciation.ts).
+        say("His live auction work at Complex Network is a good place to start: chat messages per show went up 172%. Coin-lee is another.")
         await call("show_link", { target: "live-selling" })
         await later(1200)
         await call("show_link", { target: "resume" })
         say("His resume has the rest. Thanks for stopping by.")
+        // "avatar-fake-linger": stay connected, silent, so the silence rule
+        // (lib/avatar/idle.ts) can be watched ending the call.
+        if (sessionStorage.getItem("avatar-fake-linger")) return
         await later(4000)
         end()
       })()
@@ -194,17 +222,16 @@ function createFake(cameraEnabled: boolean): Live {
         paint = setInterval(draw, 500)
         video.srcObject = canvas.captureStream(2)
       }
-      if (self && cameraEnabled) {
-        void navigator.mediaDevices
-          .getUserMedia({ video: true })
-          .then((s) => {
-            if (ended) return s.getTracks().forEach((t) => t.stop())
-            camera = s
-            self.srcObject = s
-          })
-          .catch(() => {})
-      }
+      selfEl = self
+      openCamera()
     },
     async setMuted() {},
+    async setCamera(on) {
+      cameraEnabled = on
+      if (!on) {
+        camera?.getTracks().forEach((t) => t.stop())
+        camera = null
+      } else openCamera()
+    },
   }
 }

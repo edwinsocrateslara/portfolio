@@ -38,16 +38,20 @@ import { NuanceError, UUID } from "./nuance"
 import type { Store } from "./store"
 
 export const AVATAR_CAPS = {
-  /** 1. One conversation: 170 s, just under 3 minutes. Nuance cues her to
-   *  wrap up about 30 s before the end, natively. Under a minute boundary in
-   *  case billing is per started minute (the pilot measured that on beta
-   *  credits; the docs now say per second). About $0.28 at $6 an hour. */
-  sessionSeconds: 170,
+  /** 1. One conversation: 600 s, 10 minutes (Edwin, 22 Dec 2026: 3 minutes
+   *  was too short to talk anyone through the work). Nuance cues her to
+   *  wrap up about 30 s before the end, natively. Billed by the second from
+   *  when she starts (docs /limits), so $1.00 at most at $6 an hour, less if
+   *  the visitor ends sooner. Kept a minute under OVERLONG, which ends any
+   *  conversation past it. */
+  sessionSeconds: 600,
   /** 2. Sessions one IP may start in a UTC day. */
   perIpPerDay: 2,
-  /** 3. Session-seconds the whole site may mint in a UTC day: 20 minutes,
-   *  7 full sessions, at most $2 a day at $6 an hour. */
-  dailyBudgetSeconds: 20 * 60,
+  /** 3. Session-seconds the whole site may mint in a UTC day: 60 minutes
+   *  (Edwin, 22 Dec 2026, with 10-minute calls) — 6 full sessions, at most
+   *  $6 a day at $6 an hour. Room for three visitors at their per-IP limit,
+   *  so one visitor cannot spend the day. */
+  dailyBudgetSeconds: 60 * 60,
   /** 4a. Balance kept for the journal, in millionths of a dollar: $2. A mint
    *  needs this PLUS one session's cost available. */
   reserveMicroUsd: 2_000_000,

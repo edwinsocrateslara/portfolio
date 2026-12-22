@@ -115,7 +115,7 @@ context but has no way to ask for one. So it is supplied, not discovered.
   failure hides it quietly. Caps and their reasons: `lib/avatar/caps.ts`;
   grounding: `lib/avatar/persona.ts`. Edwin's rulings, 21–22 December:
   - **She cannot find the Ideas Dashboard.** It is not visible on the site, so
-    its blocks are cut from what `read_section` serves and `show_link`
+    its blocks are cut from the document in her prompt and `show_link`
     refuses it — by exclusion, not instruction (`lib/avatar/exclusions.ts`,
     held by check:avatar).
   - **What the open panel covers is accepted everywhere, the front door
@@ -143,6 +143,30 @@ context but has no way to ask for one. So it is supplied, not discovered.
     screen beside her video through the call (`AI_DISCLOSURE`, held by
     check:avatar). Ours, because Nuance's own label in the video is
     undocumented and shrinks with her frame.
+  - **She has the whole document** (22 December, after Edwin's first test
+    calls: she looked things up mid-conversation and answered shallowly,
+    and once said "Outside Work" was not covered). The served document,
+    minus the Ideas Dashboard, is in her prompt — 61,481 characters with her
+    instructions, under Nuance's 64,000 — and the read_section tool is gone.
+    Her prompt now tells her to lead with the most worthwhile work and to
+    give full answers. Consequence: every edit to `lib/edwin-context.md` is
+    a new prompt, so a new Nuance review, and the build fails until the
+    fingerprint is updated.
+  - **Pronunciation is written into the prompt** (`lib/avatar/pronunciation.ts`):
+    Nuance has no phonetic markup, so she writes respellings ("Coin-lee"),
+    and her captions map them back to the written words at render, from
+    literal strings only — the chat's email-autolink pattern. Lara is not in
+    it yet (Edwin's choice did not come through).
+  - **Calls are 10 minutes, the budget 60 minutes a day, 2 calls per
+    visitor** (22 December): at most $1.00 a call and $6 a day. A call ends
+    itself after a minute in which neither side speaks — Nuance has no
+    silence timeout (`lib/avatar/idle.ts`).
+  - **The panel is always there** (22 December): a 16:9 resting tile with a
+    neutral figure — her picture cannot be used apart from a live call —
+    and no Hide. One click opens the call window with the camera off and an
+    on/off toggle; where the privacy paragraph was, one line saying her
+    voice goes to Nuance Labs, with the full notice behind a link. Billing
+    starts only at Start.
   - **The store is a free Supabase project** (`portfolio-avatar`; Edwin, 22
     December — replacing the paid plan recorded on 21 December), with its
     risk accepted: a free project pauses after a week of low database

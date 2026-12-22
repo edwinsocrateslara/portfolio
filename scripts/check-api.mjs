@@ -331,7 +331,7 @@ await (async () => {
   const expect = (name, cond, detail = "") => { ran++; if (!cond) problems.push(`avatar ${name}${detail ? ` — ${detail}` : ""}`) }
 
   // ── The caps are numbers someone chose, inside bounds someone argued ──
-  expect("session length is 60–300 s", CAPS.sessionSeconds >= 60 && CAPS.sessionSeconds <= 300, `${CAPS.sessionSeconds}`)
+  expect("session length is 60 s to a minute under the overlong bound", CAPS.sessionSeconds >= 60 && CAPS.sessionSeconds + 60 <= CAPS.overlongSeconds, `${CAPS.sessionSeconds} vs ${CAPS.overlongSeconds}`)
   expect("per-IP limit is 1–5 a day", CAPS.perIpPerDay >= 1 && CAPS.perIpPerDay <= 5, `${CAPS.perIpPerDay}`)
   expect("daily budget is one session to 60 minutes", CAPS.dailyBudgetSeconds >= CAPS.sessionSeconds && CAPS.dailyBudgetSeconds <= 3600, `${CAPS.dailyBudgetSeconds}`)
   expect("a reserve of at least $1 is kept", CAPS.reserveMicroUsd >= 1_000_000, `${CAPS.reserveMicroUsd}`)
@@ -494,6 +494,27 @@ await (async () => {
     expect("supabase: zdue that is not a list is a StoreError", await rejects(supabaseStore({ SUPABASE_URL: "https://x", SUPABASE_SECRET_KEY: "k" }, answer(200, {})), (st) => st.zdue("s", 1, 1)))
     expect("server: the panel's store is Supabase", /export const avatarStore = \(\) => supabaseStore\(\)/.test(readFileSync("lib/avatar/server.ts", "utf8")))
     expect("cron: the daily sweep deletes what has expired", /store\.cleanup\(\)/.test(readFileSync("lib/avatar/caps.ts", "utf8")))
+  }
+
+  // ── Silence ends a call (Edwin, 22 Dec 2026): Nuance has no idle timeout,
+  //    so lib/avatar/idle.ts does it, never while she is talking ──
+  {
+    const { IDLE_SECONDS, idleStart, idleSaw, isIdle } = await import("../lib/avatar/idle.ts")
+    const T = 1_000_000, sec = (n) => T + n * 1000
+    expect("idle: the limit is 30–120 s", IDLE_SECONDS >= 30 && IDLE_SECONDS <= 120, `${IDLE_SECONDS}`)
+    let st = idleStart(T)
+    expect("idle: not idle before the limit", !isIdle(st, sec(IDLE_SECONDS - 1)))
+    expect("idle: a visitor who never speaks is ended at the limit", isIdle(st, sec(IDLE_SECONDS)))
+    st = idleSaw(idleStart(T), "session.output_transcript.delta", sec(1))
+    expect("idle: never while she is talking, however long", !isIdle(st, sec(IDLE_SECONDS * 5)))
+    st = idleSaw(st, "session.output_audio.done", sec(IDLE_SECONDS * 5))
+    expect("idle: counted from the end of her reply", !isIdle(st, sec(IDLE_SECONDS * 6 - 1)) && isIdle(st, sec(IDLE_SECONDS * 6)))
+    st = idleSaw(idleStart(T), "session.input_transcript.delta", sec(IDLE_SECONDS - 5))
+    expect("idle: the visitor's words restart the count", !isIdle(st, sec(IDLE_SECONDS + 10)))
+    st = idleSaw(idleStart(T), "session.usage.updated", sec(IDLE_SECONDS - 5))
+    expect("idle: other events do not count as speech", isIdle(st, sec(IDLE_SECONDS)))
+    const panel = readFileSync("components/avatar/avatar-panel.tsx", "utf8")
+    expect("idle: the panel folds every interface event and ends the call on it", /idleSaw\(idleRef\.current/.test(panel) && /isIdle\(idleRef\.current[\s\S]{0,80}finish\("ended"/.test(panel))
   }
 
   // ── The heartbeat: the free Supabase project pauses after a quiet week

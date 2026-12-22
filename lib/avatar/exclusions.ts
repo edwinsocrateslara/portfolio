@@ -4,11 +4,11 @@
 // (lib/vibe-projects.ts offRailVibeProjects): the chat can still discuss it
 // when asked, but nothing on the site shows it, so a voice guide must not
 // recommend it or bring it up. Not done with an instruction to her — an
-// instruction can be ignored. Done by REMOVING it from what read_section
-// serves, so there is nothing to find, and from what show_link resolves, so
+// instruction can be ignored. Done by REMOVING it from the document in
+// her prompt, so there is nothing to find, and from what show_link resolves, so
 // there is nothing to link.
 //
-// WHAT IS REMOVED from lib/edwin-context.md before it is cut into sections,
+// WHAT IS REMOVED from lib/edwin-context.md before it reaches her,
 // heading line through the line before the next heading at the same or a
 // higher level — so it leaves its parents' text too ("## Projects",
 // "## Personal", "### In His Own Words" all contain their subsections):
@@ -25,8 +25,7 @@
 //
 // HELD BY scripts/check-avatar.mjs: each heading below matches exactly one
 // line of the document (a renamed heading fails, rather than quietly
-// excluding nothing); no text read_section can return — any section, the
-// index, a truncated section's subsection list — matches AMELIA_DENIED; and
+// excluding nothing); nothing in her prompt matches AMELIA_DENIED; and
 // every off-rail project's slug is in AMELIA_EXCLUDED_SLUGS, so a second
 // hidden project cannot reach her by default.
 //

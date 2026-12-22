@@ -13,10 +13,12 @@
 // notice 19 Dec 2026, the other two 21 Dec, as drafted). The labels below
 // them are still proposals.
 
-/** APPROVED 21 Dec 2026; name changed to Amelia by Edwin, 22 Dec. The one line at rest, beside the panel's open control. Has to say
- *  it is an AI before anyone interacts: Nuance API Developer Agreement
- *  §4.4(b)(i). */
-export const RESTING_LINE = "Ask Amelia, an AI guide to Edwin's work, which projects fit your role."
+/** DRAFT, 22 Dec 2026, from Edwin's brief: prime the visitor for what they
+ *  are about to get, describe what she does, name no category. Under the
+ *  resting tile. Has to say she is an AI before anyone interacts: Nuance API
+ *  Developer Agreement §4.4(b)(i). "See" is what she can do: the visitor's
+ *  camera starts off and is theirs to turn on. */
+export const RESTING_LINE = "Amelia is an AI who can see and hear you. She knows Edwin's work and can talk you through it."
 
 /** The one claim that she is an AI, in one wording, stated twice: it opens
  *  the consent notice, and it stays on screen through the call, beside her
@@ -26,8 +28,10 @@ export const RESTING_LINE = "Ask Amelia, an AI guide to Edwin's work, which proj
  *  check:avatar holds both places to this constant. */
 export const AI_DISCLOSURE = "Amelia is an AI, not Edwin."
 
-/** APPROVED 19 Dec 2026; name changed to Amelia by Edwin, 22 Dec. Shown after the first click, before anything is
- *  sent anywhere. Facts behind it, Nuance API Developer Agreement v7
+/** APPROVED 19 Dec 2026; name changed to Amelia by Edwin, 22 Dec; call
+ *  length 3 -> 10 minutes, 22 Dec. Since 22 Dec it is no longer on the
+ *  screen before the call: NOTICE_LINE is, and this is behind its link
+ *  (Edwin). Nothing is sent anywhere before Start. Facts behind it, Nuance API Developer Agreement v7
  *  (effective 17 Dec 2026):
  *  - §1.6/§1.10: "Developer Content" includes an end user's voice, face and
  *    image captured during the interaction.
@@ -44,10 +48,16 @@ export const AI_DISCLOSURE = "Amelia is an AI, not Edwin."
  *  text transcript with personal information removed, not a recording.
  *  An earlier draft said "up to 30 days": that is Nuance alone, without its
  *  sub-processors or the exceptions. Do not restore it.
- *  Ours: transcripts 90 days (caps.ts transcriptDays); a session is 170 s. */
+ *  Ours: transcripts 90 days (caps.ts transcriptDays); a session is 600 s. */
 export const PRIVACY_NOTICE =
   AI_DISCLOSURE +
-  " When you start, your voice — and your camera, if you turn it on — goes to Nuance Labs, who run her. Their terms let them keep it for up to 60 days, or longer if a call is flagged for safety review or the law requires it. Text from the transcript, with anything that identifies you removed, they may keep indefinitely. Edwin keeps a written transcript for 90 days. Calls last up to 3 minutes."
+  " When you start, your voice — and your camera, if you turn it on — goes to Nuance Labs, who run her. Their terms let them keep it for up to 60 days, or longer if a call is flagged for safety review or the law requires it. Text from the transcript, with anything that identifies you removed, they may keep indefinitely. Edwin keeps a written transcript for 90 days. Calls last up to 10 minutes."
+
+/** DRAFT, 22 Dec 2026. Where the privacy paragraph was (Edwin: "people have
+ *  to be told their voice goes to a third party before it does"): on screen
+ *  in the call window before Start, with LABELS.details opening
+ *  PRIVACY_NOTICE in full. Its words are the approved notice's own. */
+export const NOTICE_LINE = "When you start, your voice — and your camera, if it's on — goes to Nuance Labs, who run Amelia."
 
 /** APPROVED 21 Dec 2026; name changed to Amelia by Edwin, 22 Dec. Nuance requires a crisis line in the app itself (docs /safety).
  *  Shown under the privacy notice and under a live call. */
@@ -58,14 +68,17 @@ export const LABELS = {
   open: "Talk to Amelia",
   start: "Start",
   notNow: "Not now",
-  camera: "Turn on my camera",
+  cameraOn: "Turn camera on",
+  cameraOff: "Turn camera off",
+  details: "How it's handled",
   connecting: "Connecting…",
   end: "End",
   mute: "Mute",
   unmute: "Unmute",
-  dismiss: "Hide",
   close: "Close",
   ended: "Call ended.",
+  /** DRAFT. After a minute with no one speaking (lib/avatar/idle.ts). */
+  idleEnded: "Call ended after a minute of silence.",
   links: "Mentioned",
   videoLabel: "Amelia, an AI guide",
   selfView: "Your camera",

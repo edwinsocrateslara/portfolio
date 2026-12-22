@@ -3,14 +3,15 @@
 //
 // WHAT THIS ASSERTS, each because the failure it catches would be silent:
 //
-//   1. ONE SOURCE OF TRUTH. The read_section tool reads lib/edwin-context.md,
-//      the same path the chat route reads — not a copy, an export or a cache
-//      file. Checked three ways, because any one alone can be fooled:
-//        a) the path: sections.ts's CONTEXT_PATH is the file the chat route
-//           reads, and the tool route answers through answerReadSection;
-//        b) the behaviour: every section the tool returns is found in the
-//           live file, and every heading in the file is a section — a stale
-//           copy would differ from the file the moment the file changed;
+//   1. ONE SOURCE OF TRUTH. Her prompt carries lib/edwin-context.md, whole
+//      (Edwin, 22 Dec 2026), read on the same path the chat route reads —
+//      not a copy, an export or a cache file. Checked three ways, because
+//      any one alone can be fooled:
+//        a) the path: sections.ts reads the file with the chat route's call,
+//           persona.ts builds the prompt from it, and no lookup route is left;
+//        b) the behaviour: the prompt carries the live file minus its
+//           exclusions — computed here independently — verbatim and once,
+//           and every visible heading in the file is in it;
 //        c) the absence of a copy: no other file in the repo carries a long
 //           run of the document's own text (the generated regions' SOURCES —
 //           voice.md, projects.ts and the like — are where those runs come
@@ -18,25 +19,21 @@
 //   2. THE PROMPT IS WHAT NUANCE WILL TAKE. Plain ASCII (non-English
 //      characters are refused with instructions_refused), under the 64,000
 //      prompt cap, tool descriptions under 2,000, instructions under 65,536.
-//   3. THE BIO CORE IN THE PROMPT IS THE DOCUMENT'S. § Who Edwin Is and
-//      § Contact, folded to ASCII, equal BIO_CORE. Edit either section and
-//      this fails until the prompt follows — and that edit is a Nuance review.
 //   4. THE REVIEWED TEXT IS FINGERPRINTED. Any change to the prompt, the tool
 //      instructions or the tools fails until APPROVED_FINGERPRINT is updated:
 //      the moment to show Edwin the new text, before a token is minted with it.
 //   6. NOTHING OFF THE SITE REACHES HER (Edwin, 21 Dec 2026). The blocks in
 //      lib/avatar/exclusions.ts are cut out before the document is split:
-//      each excluded heading matches exactly one line; no tool result — any
-//      section, the index, a subsection list — carries a word that identifies
-//      the Ideas Dashboard; those words DO occur in the raw file (so the check
+//      each excluded heading matches exactly one line; nothing in the prompt
+//      or tools carries a word that identifies the Ideas Dashboard; those words DO occur in the raw file (so the check
 //      is not vacuous); every other heading is still served; and every
 //      off-rail project is on the excluded-slug list.
-//   5. NOTHING IN A SECTION WOULD END A CALL. Nuance ends the conversation
-//      (and counts toward a pause) when a tool result carries a phone number
-//      other than an emergency line. No section may look like one.
+//   5. NOTHING IN THE DOCUMENT READS AS A PHONE NUMBER. Nuance ends a call
+//      when a tool result carries one; whether its prompt is screened the
+//      same way is not documented, so no section may look like one.
 //
 //   node --import ./scripts/ts-extensionless.mjs scripts/check-avatar.mjs
-import { readFileSync, readdirSync, statSync } from "fs"
+import { existsSync, readFileSync, readdirSync, statSync } from "fs"
 import { join } from "path"
 import { createHash } from "crypto"
 
@@ -65,11 +62,9 @@ check(READ.test(sectionsSrc), "lib/avatar/sections.ts does not read lib/edwin-co
 check((sectionsSrc.match(/readFileSync\(/g) ?? []).length === 1, "lib/avatar/sections.ts reads more than one file")
 const otherReads = [...sectionsSrc.matchAll(/["'`]([^"'`\n]+\.(?:md|json|txt))["'`]/g)].map((m) => m[1]).filter((p) => p !== "edwin-context.md")
 check(otherReads.length === 0, `sections.ts names another data file: ${otherReads.join(", ")}`)
-const toolRoute = readFileSync("app/api/avatar/tool/route.ts", "utf8")
-check(
-  /from "@\/lib\/avatar\/sections"/.test(toolRoute) && /answerReadSection\(/.test(toolRoute),
-  "app/api/avatar/tool/route.ts does not answer through lib/avatar/sections.ts answerReadSection"
-)
+const personaSrc = readFileSync("lib/avatar/persona.ts", "utf8")
+check(/foldAscii\(servedDocument\(\)\)/.test(personaSrc) && /from "\.\/sections"/.test(personaSrc), "persona.ts does not build the prompt from sections.ts servedDocument()")
+check(!existsSync("app/api/avatar/tool"), "app/api/avatar/tool still exists — a lookup route with no tool to call it")
 
 // ── 1b. The behaviour ─────────────────────────────────────────────────────
 const live = sections.loadSections()
@@ -109,16 +104,13 @@ const servedFile = docLines
   .join("\n")
   .replace(/<!--[\s\S]*?-->\n?/g, "")
   .replace(/\n{3,}/g, "\n\n")
-for (const s of live) {
-  const r = sections.answerReadSection({ section: s.id })
-  const text = String(r.text ?? "")
-  check(text.length > 0 && servedFile.includes(text), `section ${s.id}: what the tool returns is not in the live file (minus its exclusions)`)
-  check(text.length <= 24_000, `section ${s.id}: ${text.length} chars, over Nuance's 24,000 tool-result limit`)
-}
-const index = sections.answerReadSection({ section: "index" })
-check(typeof index.sections === "string" && index.sections.length < 24_000, "read_section(index) does not return the outline")
-check("error" in sections.answerReadSection({ section: "not-a-section" }), "an unknown section is not an error")
-check("error" in sections.answerReadSection({ section: { toString: 1 } }) || "sections" in sections.answerReadSection({ section: { toString: 1 } }), "a non-string section crashed the tool")
+for (const s of live) check(servedFile.includes(s.text), `section ${s.id}: not a slice of the live file (minus its exclusions)`)
+// The prompt carries the served file, folded to ASCII, verbatim and once.
+const servedFolded = persona.foldAscii(servedFile.trim())
+check(servedFolded.length > 40_000, `the served document is ${servedFolded.length} chars — far less than the file; something cut it`)
+check(persona.SYSTEM_PROMPT.split(servedFolded).length === 2, "the system prompt does not carry the served document verbatim, exactly once")
+for (const t of keptHeadings) check(persona.SYSTEM_PROMPT.includes(persona.foldAscii(t)), `visible heading "${t}" is not in her prompt`)
+check(persona.SYSTEM_PROMPT.includes("### Outside Work"), "§ Outside Work is not in her prompt (the 22 Dec bug)")
 
 // ── 1c. No copy ───────────────────────────────────────────────────────────
 // Windows of the document's own prose, taken from every section that has
@@ -177,13 +169,9 @@ for (const h of exclusions.AMELIA_EXCLUDED_HEADINGS) {
 for (const re of exclusions.AMELIA_DENIED) {
   check(re.test(doc), `${re} no longer occurs in the document — the denial check for it would pass vacuously; update AMELIA_DENIED`)
 }
-const results = [sections.answerReadSection({ section: "index" }), ...live.map((s) => sections.answerReadSection({ section: s.id }))]
-for (const r of results) {
-  const body = JSON.stringify(r)
-  for (const re of exclusions.AMELIA_DENIED) {
-    const m = body.match(re)
-    check(!m, `read_section(${r.id ?? "index"}) carries "${m?.[0]}" — the Ideas Dashboard is reachable`)
-  }
+for (const re of exclusions.AMELIA_DENIED) {
+  const m = persona.SYSTEM_PROMPT.match(re)
+  check(!m, `her prompt carries "${m?.[0]}" — the Ideas Dashboard is reachable`)
 }
 for (const p of vibe.offRailVibeProjects) {
   check(exclusions.AMELIA_EXCLUDED_SLUGS.includes(p.slug), `off-rail project ${p.slug} is not in AMELIA_EXCLUDED_SLUGS — show_link would link it`)
@@ -231,22 +219,15 @@ for (const t of persona.TOOLS) {
   check(/^[A-Za-z0-9_-]{1,64}$/.test(t.name), `tool ${t.name}: name Nuance would refuse`)
   // Only the schema keywords Nuance's docs show (the pilot's rule).
   const keys = JSON.stringify(t.parameters).match(/"([a-zA-Z_]+)":/g)?.map((k) => k.slice(1, -2)) ?? []
-  const allowed = new Set(["type", "properties", "required", "section", "target"])
+  const allowed = new Set(["type", "properties", "required", "target"])
   const odd = keys.filter((k) => !allowed.has(k))
   check(odd.length === 0, `tool ${t.name}: schema keywords Nuance does not document: ${odd.join(", ")}`)
 }
-check(persona.TOOLS.map((t) => t.name).sort().join() === "read_section,show_link", "the tool list changed")
-
-// ── 3. The bio core is the document's ────────────────────────────────────
-const core = ["who-edwin-is", "contact"].map((id) => live.find((s) => s.id === id)?.text ?? "").join("\n\n")
-const unfoldable = nonAscii(core).filter((c) => !(c in persona.ASCII_FOLD))
-check(unfoldable.length === 0, `§ Who Edwin Is / § Contact carry characters the fold does not cover: ${unfoldable.join(" ")}`)
-check(
-  persona.foldAscii(core) === persona.BIO_CORE,
-  "BIO_CORE in lib/avatar/persona.ts no longer matches § Who Edwin Is + § Contact of lib/edwin-context.md. " +
-    "Update it (folded to ASCII) — and that is a new Nuance review: show Edwin the text first."
-)
-check(persona.SYSTEM_PROMPT.includes(persona.BIO_CORE), "the system prompt does not carry BIO_CORE")
+check(persona.TOOLS.map((t) => t.name).sort().join() === "show_link", "the tool list changed")
+// Every respelling in the guide is ASCII and names a word the prompt or the
+// document actually uses (a guide entry for nothing is noise in a review).
+for (const [w, say] of persona.PRONUNCIATION) check(nonAscii(w + say).length === 0 && w.length > 0 && say.length > 0, `pronunciation entry ${w}: empty or not ASCII`)
+check(persona.PRONUNCIATION.length >= 10 && ["NTWRK", "Coinley", "Meridian", "Viafoura", "motusbank", "Canny", "Supabase", "shadcn", "Socrates", "edwinsocrateslara"].every((w) => persona.PRONUNCIATION.some(([k]) => k.includes(w))), "the pronunciation guide lost one of Edwin's ten words")
 
 // ── 4. The fingerprint ────────────────────────────────────────────────────
 const sha = createHash("sha256").update(reviewed).digest("hex")
@@ -287,14 +268,53 @@ for (const s of live) {
   // In the panel: rendered from the constant, inside the call, beside her
   // video (in the side column) and not inside the video's frame.
   const panel = readFileSync(join("components", "avatar", "avatar-panel.tsx"), "utf8")
-  const call = panel.slice(panel.indexOf("{inCall && ("))
+  const call = panel.slice(panel.indexOf("{inWindow && ("))
   const side = call.indexOf('className="avatar-side"'), frame = call.indexOf('className="avatar-video-frame"')
   const uses = [...call.matchAll(/\{AI_DISCLOSURE\}/g)].map((m) => m.index)
-  check(panel.includes("{inCall && (") && uses.length === 1, `the call view renders {AI_DISCLOSURE} ${uses.length} times, not once`)
+  check(panel.includes("{inWindow && (") && uses.length === 1, `the call view renders {AI_DISCLOSURE} ${uses.length} times, not once`)
   check(uses.length === 1 && side > 0 && uses[0] > side && uses[0] < call.indexOf('className="avatar-footer"'), "the in-call disclosure is not in the side column beside her video")
   check(frame > 0 && side > frame, "the side column no longer follows the video frame — the disclosure's place is unchecked")
   check(!/Amelia is an AI|not Edwin/.test(panel.replace(/\{\/\*[\s\S]*?\*\/\}|\/\/.*$/gm, "")), "the panel writes the disclosure out instead of using AI_DISCLOSURE")
-  check(panel.includes("{PRIVACY_NOTICE}"), "the consent screen does not render PRIVACY_NOTICE")
+  check(panel.includes("{PRIVACY_NOTICE}"), "the full privacy notice is not rendered anywhere")
+  // The one line where the paragraph was (Edwin, 22 Dec 2026): before Start,
+  // naming the third party, with the full text behind its link.
+  check(/Nuance Labs/.test(copy.NOTICE_LINE), "NOTICE_LINE no longer names Nuance Labs — the visitor is not told who gets their voice")
+  check(/\bAI\b/.test(copy.RESTING_LINE), "the resting line no longer says she is an AI (§4.4(b)(i))")
+  const consent = call.slice(call.indexOf('state === "consent" && ('))
+  check(call.includes('state === "consent" && (') && /\{NOTICE_LINE\}/.test(consent.slice(0, 600)), "the call window does not show NOTICE_LINE before Start")
+  check(/\{details && <p[^>]*>\{PRIVACY_NOTICE\}/.test(consent.slice(0, 1200)), "the full notice is not behind the notice line's link")
+  // Dismissing needs somewhere to remember it: the panel may read storage
+  // (the fake's test switches) but never write it.
+  check(!/(session|local)Storage\.setItem/.test(panel) && !("dismiss" in copy.LABELS), "the panel can be dismissed again — Edwin: it is always there")
+}
+
+// ── 8. Her captions read as written (Edwin, 22 Dec 2026) ─────────────────
+{
+  const pr = await import("../lib/avatar/pronunciation.ts")
+  check(persona.PRONUNCIATION === pr.PRONUNCIATION, "persona.ts does not take the guide from lib/avatar/pronunciation.ts")
+  const guideSpoken = new Set(pr.PRONUNCIATION.map(([, say]) => say))
+  for (const c of pr.CAPTION) {
+    check(pr.writtenForm(c.spoken) === c.written, `caption: "${c.spoken}" shows as "${pr.writtenForm(c.spoken)}", not "${c.written}"`)
+    const inGuide = guideSpoken.has(c.spoken) || [...guideSpoken].some((g) => g.includes(c.spoken)) || c.spoken === "Complex Network"
+    check(inGuide, `caption map has "${c.spoken}", which the guide never asks her to say`)
+  }
+  // Every exact respelling in the guide comes back as written. "the letters"
+  // entries are checked through SPELLED.
+  for (const [w, say] of pr.PRONUNCIATION) {
+    if (say.startsWith("the letters")) continue
+    const shown = pr.writtenForm(say)
+    if (["Volkswagen", "Sidebar", "Network"].includes(say)) continue // real words, shown as spoken
+    check(shown !== say, `guide entry ${w}: "${say}" would show in her caption as respelled`)
+  }
+  for (const a of pr.SPELLED) {
+    const spaced = a.split("").join(" ")
+    check(pr.writtenForm(`the ${spaced} work`) === `the ${a} work`, `caption: "${spaced}" is not joined back to ${a}`)
+  }
+  for (const plain of ["Edwin Socrates Lara", "a network and a sidebar", "Plan A I said", "Volkswagen", "I think so"]) {
+    check(pr.writtenForm(plain) === plain, `caption: ordinary text "${plain}" was changed to "${pr.writtenForm(plain)}"`)
+  }
+  const panel = readFileSync(join("components", "avatar", "avatar-panel.tsx"), "utf8")
+  check(/\{writtenForm\(caption/.test(panel) && !/\{caption\.trim\(\)\}/.test(panel), "the panel shows her caption without writtenForm()")
 }
 
 // ── Positive control: the gate can fail ──────────────────────────────────
@@ -312,6 +332,6 @@ if (problems.length) {
   process.exit(1)
 }
 console.log(
-  `check:avatar — PASS, ${ran} checks: read_section serves lib/edwin-context.md (${live.length} sections, no copy in ${tracked.length} files), ` +
-    `prompt ${persona.SYSTEM_PROMPT.length} chars ASCII, bio core matches, fingerprint ${sha.slice(0, 12)}`
+  `check:avatar — PASS, ${ran} checks: her prompt carries lib/edwin-context.md whole (${live.length} sections, no copy in ${tracked.length} files), ` +
+    `prompt ${persona.SYSTEM_PROMPT.length} chars ASCII, fingerprint ${sha.slice(0, 12)}`
 )
