@@ -51,7 +51,7 @@ export const AI_DISCLOSURE = "Amelia is an AI, not Edwin."
  *  Ours: transcripts 90 days (caps.ts transcriptDays); a session is 600 s. */
 export const PRIVACY_NOTICE =
   AI_DISCLOSURE +
-  " When you start, your voice — and your camera, if you turn it on — goes to Nuance Labs, who run her. Their terms let them keep it for up to 60 days, or longer if a call is flagged for safety review or the law requires it. Text from the transcript, with anything that identifies you removed, they may keep indefinitely. Edwin keeps a written transcript for 90 days. Calls last up to 10 minutes."
+  " When you start, your voice — and your camera, if you turn it on — goes to Nuance Labs, who run her. Their terms let them keep it for up to 60 days, or longer if a call is flagged for safety review or the law requires it. Text from the transcript, with anything that identifies you removed, they may keep indefinitely. Edwin keeps a written transcript for 90 days. Calls last up to 10 minutes. Starting a call sets a cookie holding a random ID, used for the daily limit."
 
 /** DRAFT, 22 Dec 2026. Where the privacy paragraph was (Edwin: "people have
  *  to be told their voice goes to a third party before it does"): on screen

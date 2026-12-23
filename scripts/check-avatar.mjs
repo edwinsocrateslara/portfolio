@@ -276,6 +276,10 @@ for (const s of live) {
   check(frame > 0 && side > frame, "the side column no longer follows the video frame — the disclosure's place is unchecked")
   check(!/Amelia is an AI|not Edwin/.test(panel.replace(/\{\/\*[\s\S]*?\*\/\}|\/\/.*$/gm, "")), "the panel writes the disclosure out instead of using AI_DISCLOSURE")
   check(panel.includes("{PRIVACY_NOTICE}"), "the full privacy notice is not rendered anywhere")
+  // The visitor cookie (app/api/avatar/session/route.ts) is told in the full
+  // notice, not the panel line (Edwin, 22 Dec 2026).
+  check(/a cookie holding a random ID, used for the daily limit\./.test(copy.PRIVACY_NOTICE), "the full notice does not mention the visitor cookie")
+  check(!/cookie/i.test(copy.NOTICE_LINE), "the panel line mentions the cookie; it belongs in the full notice")
   // The one line where the paragraph was (Edwin, 22 Dec 2026): before Start,
   // naming the third party, with the full text behind its link.
   check(/Nuance Labs/.test(copy.NOTICE_LINE), "NOTICE_LINE no longer names Nuance Labs — the visitor is not told who gets their voice")
