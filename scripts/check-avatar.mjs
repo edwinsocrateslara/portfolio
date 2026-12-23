@@ -278,7 +278,7 @@ for (const s of live) {
   check(panel.includes("{PRIVACY_NOTICE}"), "the full privacy notice is not rendered anywhere")
   // The visitor cookie (app/api/avatar/session/route.ts) is told in the full
   // notice, not the panel line (Edwin, 22 Dec 2026).
-  check(/a cookie holding a random ID, used for the daily limit\./.test(copy.PRIVACY_NOTICE), "the full notice does not mention the visitor cookie")
+  check(/a cookie holding a random ID, used for the daily limit and sent to Nuance Labs to tell callers apart\./.test(copy.PRIVACY_NOTICE), "the full notice does not mention the visitor cookie")
   check(!/cookie/i.test(copy.NOTICE_LINE), "the panel line mentions the cookie; it belongs in the full notice")
   // The one line where the paragraph was (Edwin, 22 Dec 2026): before Start,
   // naming the third party, with the full text behind its link.
