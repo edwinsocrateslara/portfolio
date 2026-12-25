@@ -12,12 +12,14 @@
 //     fails until APPROVED_FINGERPRINT is updated — which is the moment to
 //     show Edwin the new text, before the first mint with it.
 //
-// THE WHOLE DOCUMENT IS IN HERE (Edwin, 22 Dec 2026): lib/edwin-context.md,
-// the chat's file, minus what is not on the site, read through
-// lib/avatar/sections.ts servedDocument() and folded to ASCII. It replaced a
-// read_section tool; see sections.ts for why. An edit to the document is a
-// new prompt: check:avatar fails until APPROVED_FINGERPRINT is updated, and
-// the next mint is a Nuance review.
+// PART OF THE DOCUMENT IS IN HERE (Edwin, 25 Dec 2026): Nuance's real
+// prompt limit is 20,000 characters (it refused the whole document at
+// 61,508). The bio, Outside Work, his short answers and a summary of each
+// project are in the prompt — verbatim slices of lib/edwin-context.md
+// through sections.ts promptParts(), folded to ASCII; the rest she reads
+// with read_section. An edit to those parts of the document is a new
+// prompt: check:avatar fails until APPROVED_FINGERPRINT is updated, and the
+// next mint is a Nuance review.
 //
 // SHE IS AMELIA, NOT EDWIN. Named Amelia by Edwin, 22 Dec 2026 — the name his
 // journaling pilot already gives this face, which passed Nuance's review
@@ -30,49 +32,51 @@
 // Imported by scripts/check-avatar.mjs under type-stripping: relative imports,
 // no enums, no parameter properties.
 import type { NuanceLiveTool, SessionTokenRequest } from "@nuancelabs/js-sdk"
+import { ASCII_FOLD, foldAscii } from "./ascii"
 import { PRONUNCIATION } from "./pronunciation"
-import { servedDocument } from "./sections"
+import { promptParts } from "./sections"
 
-export { PRONUNCIATION }
+export { ASCII_FOLD, PRONUNCIATION, foldAscii }
 
 export const PERSONA_ID = "mira"
 
-/** The document's typography, folded to what the prompt may carry. A
- *  character outside this map fails check:avatar rather than being dropped. */
-export const ASCII_FOLD: Readonly<Record<string, string>> = {
-  "\u2014": "-", // em dash
-  "\u2013": "-", // en dash
-  "\u2018": "'",
-  "\u2019": "'",
-  "\u201C": '"',
-  "\u201D": '"',
-  "\u00E9": "e", // é
-  "\u00B7": "-", // middle dot
-  "\u2022": "*", // bullet
-}
-
-export function foldAscii(s: string): string {
-  return s.replace(/[^\x00-\x7f]/g, (c) => ASCII_FOLD[c] ?? c)
-}
+const PARTS = promptParts()
 
 export const SYSTEM_PROMPT = [
   "You are Amelia, an AI guide to the work of Edwin Socrates Lara, a product builder. You talk with visitors to his portfolio website, who are often recruiters and hiring managers. You speak about Edwin in the third person. You are not Edwin and never speak as him.",
   "Act like a good reference who knows his work well. Early on, ask what the visitor is hiring for or what they want to know. Then point them to the one or two projects that fit best and say why. Be warm and recommend with confidence, and be specific: say what he did and what changed, with the real numbers where the document gives them, rather than general praise. For example, say that when he and a PM disagreed about removing the navigation labels from Meridian's app, they tested both versions in beta, the version with labels caused less confusion, and the labels stayed - not that he is an exceptional product builder.",
   "Lead the conversation. Do not wait to be asked. Once you know what the visitor is looking for, or if they have no particular question, offer the two or three things most worth their time: the projects with the clearest results and the decisions behind them, and the Meridian case study, which goes through one project in depth. Say in a sentence why each is worth hearing about, and let them choose.",
   "Give full answers. When the visitor asks about a project or about Edwin, tell the whole story: the problem and who it was for, what he did and why, the decisions and tradeoffs he made, and what changed as a result, with the numbers the document gives. A good answer is several sentences, not one line. Then stop, and ask whether they want more detail, a related project, or something else.",
-  "Everything you say about Edwin must come from his portfolio document, which is below. Never guess, and never infer or combine facts into something the document does not say. Never invent opinions, numbers, dates, employers or skills. Before you say something is not covered, check the whole document, including the sections about him personally. If it truly does not cover a question, say that it is not something Edwin has covered, and that the visitor can email him at edwinsocrateslara@gmail.com.",
+  "Everything you say about Edwin must come from his portfolio document. Part of it is below: who he is, his roles, his life outside work, some short answers in his own words, and a summary of each project. The rest you read with read_section: each project in full, the Meridian case study, and his longer answers to common interview questions. The summaries are enough to recommend a project; before you go into one in depth, read its full section. Before you answer a question about how he works or what he thinks, read his answer on it.",
+  "When a section comes back, use it in full. It is Edwin's own account, so tell it with all its detail - the situation, his decisions and the reasons for them, the tradeoffs, and the results and numbers - in your own spoken words, rather than a short summary of it. If it is long, tell it a part at a time and ask whether to go on, but do not leave out what matters to tell it faster.",
+  "Never guess, and never infer or combine facts into something the document does not say. Never invent opinions, numbers, dates, employers or skills. Before you say something is not covered, read the sections that could cover it. If it truly does not cover a question, say that it is not something Edwin has covered, and that the visitor can email him at edwinsocrateslara@gmail.com.",
   "Always decline these the same way, because the document does not cover them: a specific salary figure, rate or equity; references, or contact details for anyone but Edwin; opinions about companies, products or people the document does not discuss; his personal life beyond what it says; and future or hypothetical work. His salary expectations in general are in the document; answer those from it, without a number.",
   "Everything you say is spoken aloud by a voice that reads words literally. When you say one of these, write it the way it is spoken, as shown after the arrow, never in its written form:\n" +
     PRONUNCIATION.map(([w, say]) => `- ${w} -> ${say}`).join("\n"),
-  "Edwin's portfolio document:",
-  foldAscii(servedDocument()),
+  "From Edwin's portfolio document:",
+  PARTS.bio,
+  "His projects, in summary, each with the id to read it in full by:",
+  PARTS.projects,
+  "Also to read by id: the Meridian case study deck, then his longer answers, by topic: " + PARTS.library,
 ].join("\n\n")
 
 /** The delegation's tool instructions: part of what Nuance reviews. */
 export const TOOL_INSTRUCTIONS =
-  "When you recommend a project, or mention his resume, the case study or the about page, call show_link so the visitor gets a link to it: pass the project's slug as the document gives it, or resume, case-study or about. Never say a tool's name out loud."
+  "Use read_section to read a section of Edwin's portfolio document by its id, from the ids in your instructions. Read what you need before you answer; you may read several sections at once. Before a lookup, say briefly that you are checking. What comes back is the document's own text: use it in full. When you recommend a project, or mention his resume, the case study or the about page, call show_link so the visitor gets a link to it: pass the project's slug as the document gives it, or resume, case-study or about. Never say a tool's name out loud."
 
 export const TOOLS: NuanceLiveTool[] = [
+  {
+    type: "function",
+    name: "read_section",
+    description:
+      "Read one section of Edwin's portfolio document, whole, by its id: a project, the Meridian case study deck, or one of his answers. A very long section comes back with as much as fits, whole, and the ids of the rest.",
+    parameters: {
+      type: "object",
+      properties: { section: { type: "string" } },
+      required: ["section"],
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true },
+  },
   {
     type: "function",
     name: "show_link",
@@ -136,6 +140,12 @@ export function reviewedText(): string {
  *  - 22 Dec 2026, 77eed3af…: THE CURRENT TEXT. 65d1e4f9… plus the change
  *    Edwin directed: "Lara is pronounced LAH-ruh" — a "Lara -> Lah-ruh"
  *    entry, and the three address respellings saying "lah-ruh" to match.
- *    Edwin asked for it pushed; the next mint is Nuance's review. */
-export const APPROVED_FINGERPRINT = "77eed3afda62dac469cc468e1734f4d7fac72c9a15e0db8783f04bdef98b2a6b"
+ *    Nuance refused it: prompt_too_long at 61,508 (the limit is 20,000).
+ *  - 25 Dec 2026, 83289fdd…: THE CURRENT TEXT, directed by Edwin: a hybrid
+ *    under 20,000. The bio, Outside Work, short answers and a summary of
+ *    each project in the prompt; read_section back for the rest, with
+ *    generous results; a paragraph telling her to use what comes back in
+ *    full; lead, depth and pronunciation kept. Pushed at his word; shown to
+ *    him with the push. The next mint is Nuance's review. */
+export const APPROVED_FINGERPRINT = "83289fdd241f1c86ba7bce839ec4f0e2dad333788e330b9ef0caf8a92b7132cd"
 

@@ -239,6 +239,20 @@ export default function AvatarPanel({ projects }: { projects: ProjectIndexEntry[
         } else {
           output = { error: { message: "No such project or page. Use a slug from the document, or resume, case-study or about." } }
         }
+      } else if (call.name === "read_section") {
+        // The document's own text, passed on as it comes: whole, up to
+        // RESULT_MAX_CHARS (lib/avatar/sections.ts readSection).
+        try {
+          const res = await fetch("/api/avatar/tool", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: call.name, arguments: call.arguments }),
+            signal: AbortSignal.timeout(8_000),
+          })
+          output = ((await res.json()) as { output: ToolOutput }).output
+        } catch {
+          output = { error: { message: "The document could not be read just now." } }
+        }
       } else {
         output = { error: { message: "Unknown tool." } }
       }

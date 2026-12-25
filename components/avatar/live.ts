@@ -96,7 +96,8 @@ export async function createLive(opts: LiveOptions, fake: boolean): Promise<Live
  *  avatar-fake-ratio overrides it ("16:9", "1:1") to try other shapes. */
 const FAKE_RATIO = "9:16"
 
-/** A scripted call: she greets, recommends one project with show_link, and
+/** A scripted call: she greets, reads one section, recommends one project
+ *  with show_link, and
  *  hangs up. About 20 seconds. Video is a drawn stand-in at
  *  FAKE_RATIO; with the camera on, the self-view is the browser's real camera,
  *  opened the way the SDK would. */
@@ -177,7 +178,13 @@ function createFake(cameraOnAtStart: boolean): Live {
       void (async () => {
         await later(600)
         say("(Fake call.) Hi, I'm Amelia, an AI guide to Edwin's work. What are you hiring for?")
-        await later(2500)
+        await later(1500)
+        // A real lookup through the page's relay and /api/avatar/tool; its
+        // length is left in sessionStorage so a review can see the section
+        // arrived whole rather than cut.
+        const read = await call("read_section", { section: "complex-ntwrk-live-selling-auction-experience" })
+        sessionStorage.setItem("avatar-fake-read", typeof read === "string" ? String(read.length) : JSON.stringify(read))
+        await later(1000)
         // Respelled the way the guide has her write it, so a review sees the
         // caption put the written words back (lib/avatar/pronunciation.ts).
         say("His live auction work at Complex Network is a good place to start: chat messages per show went up 172%. Coin-lee is another.")

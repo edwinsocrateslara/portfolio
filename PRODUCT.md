@@ -143,15 +143,27 @@ context but has no way to ask for one. So it is supplied, not discovered.
     screen beside her video through the call (`AI_DISCLOSURE`, held by
     check:avatar). Ours, because Nuance's own label in the video is
     undocumented and shrinks with her frame.
-  - **She has the whole document** (22 December, after Edwin's first test
-    calls: she looked things up mid-conversation and answered shallowly,
-    and once said "Outside Work" was not covered). The served document,
-    minus the Ideas Dashboard, is in her prompt — 61,481 characters with her
-    instructions, under Nuance's 64,000 — and the read_section tool is gone.
-    Her prompt now tells her to lead with the most worthwhile work and to
-    give full answers. Consequence: every edit to `lib/edwin-context.md` is
-    a new prompt, so a new Nuance review, and the build fails until the
-    fingerprint is updated.
+  - **Part of the document in her prompt, the rest read whole** (25
+    December, superseding 22 December's "whole document"). On 22 December
+    the whole served document went into her prompt (61,508 characters)
+    after first tests showed her shallow on looked-up fragments. Nuance
+    refused it with prompt_too_long: the real limit is 20,000, not the
+    64,000 its docs had led us to. Edwin's call, a hybrid:
+    - in the prompt, verbatim: the bio sections, Outside Work, his short
+      answers (300 characters or less), and each project's summary — its
+      opening paragraph, key impacts, role and what was at stake;
+    - behind `read_section`: every section, whole, in results of up to
+      22,000 characters (Nuance takes 24,000); a section too long for one
+      result comes as whole parts plus the ids of the rest;
+    - her prompt tells her to read a project's full section before going
+      deep, and to use what comes back in full rather than summarise it.
+      Whether her earlier shallowness came from fragments or from having no
+      instruction to go deep has not been tested; this tests both at once.
+    Budget: prompt 16,680 characters; with tool instructions and tools,
+    18,013 — under 20,000 even if Nuance counts all three. Consequence kept:
+    an edit to the prompted parts of `lib/edwin-context.md` is a new prompt,
+    so a new Nuance review, and the build fails until the fingerprint is
+    updated.
   - **Pronunciation is written into the prompt** (`lib/avatar/pronunciation.ts`):
     Nuance has no phonetic markup, so she writes respellings ("Coin-lee"),
     and her captions map them back to the written words at render, from

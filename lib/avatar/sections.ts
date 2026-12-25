@@ -1,27 +1,33 @@
 // What Amelia knows: lib/edwin-context.md, the file the chat reads. NOT A
 // COPY. There is no second file, no JSON export, no build step: the server
-// reads the same markdown the chat route reads, on the same path, and puts
-// it — whole, minus what is not on the site — in her system prompt
-// (persona.ts). scripts/check-avatar.mjs asserts that: the path, the absence
-// of any copy, and that the prompt carries the served file verbatim.
+// reads the same markdown the chat route reads, on the same path. Part of it
+// goes in her system prompt (persona.ts, through promptParts below); the
+// rest she reads with read_section (readSection below, answered by
+// /api/avatar/tool). scripts/check-avatar.mjs asserts the path, the absence
+// of any copy, that every piece of the prompt is a verbatim slice of the
+// served file, and that every section is readable whole.
 //
-// WHOLE, NOT LOOKED UP (Edwin, 22 Dec 2026). Until then she read it a
-// section at a time with a read_section tool, and in testing she looked
-// things up mid-conversation and commented on them shallowly, and once said
-// "Outside Work" was not covered without looking. The served document is
-// under Nuance's 64,000-character prompt cap, so it all goes in and the tool
-// is gone. The cost: any edit to the document is a new prompt, so a new
-// Nuance review, and check:avatar fails until the fingerprint is updated.
+// A HYBRID, UNDER 20,000 (Edwin, 25 Dec 2026). From 22 Dec the whole served
+// document went in the prompt (57,567 chars, under the 64,000 the docs gave)
+// after testing showed her shallow on looked-up fragments. Nuance refused it
+// at 61,508 with prompt_too_long: the real limit is 20,000. So:
+//   - IN THE PROMPT: the bio sections whole (PROMPT_WHOLE), his short
+//     answers whole (SHORT_ANSWER_CHARS), and a summary of each project made
+//     of its own opening paragraphs — enough to know what exists and to
+//     recommend it without a lookup.
+//   - BEHIND read_section: everything, each section whole. A result is up to
+//     RESULT_MAX_CHARS — generous, near Nuance's 24,000 — so a long answer
+//     arrives in one piece rather than as a fragment.
 //
 // MINUS WHAT IS NOT ON THE SITE. The Ideas Dashboard's blocks are cut out
-// (lib/avatar/exclusions.ts). The sections below are still how the gates
-// see the document: every heading is a section.
+// (lib/avatar/exclusions.ts) before anything is split, prompted or read.
 //
 // Imported by scripts/check-avatar.mjs under type-stripping
 // (scripts/ts-extensionless.mjs), so: relative imports, no parameter
 // properties, no enums.
 import { readFileSync } from "fs"
 import { join } from "path"
+import { foldAscii } from "./ascii"
 import { withoutExcluded } from "./exclusions"
 
 
@@ -96,4 +102,128 @@ export function servedDocument(): string {
 /** The served document cut at its headings: how the gates walk it. */
 export function loadSections(): Section[] {
   return sectionsFrom(servedDocument())
+}
+
+// ── What goes in her prompt ─────────────────────────────────────────────
+
+/** Sections that go in her prompt whole: who he is, his background, his
+ *  roles and Outside Work (Edwin, 25 Dec 2026). Ids, each checked to exist. */
+export const PROMPT_WHOLE = [
+  "who-edwin-is",
+  "contact",
+  "tools-methodologies",
+  "work-history-chronological",
+  "additional-roles-not-in-portfolio-case-studies",
+  "education",
+  "available-documents",
+  "background",
+  "outside-work",
+  "availability",
+]
+
+/** His own answers (under In His Own Words) this short go in whole; longer
+ *  ones are read with read_section. */
+export const SHORT_ANSWER_CHARS = 300
+
+/** The paragraphs a project's summary is made of, after its heading and its
+ *  Slug / Status / Role lines: its first paragraph, then these — the
+ *  impacts so she can say which results are clearest without a lookup. */
+const SUMMARY_LEADS = ["**Key impacts:**", "**My role:**", "**What was at stake:**"]
+
+const ANSWERS_ID = "in-his-own-words"
+const PROJECTS_ID = "projects"
+
+const children = (ss: Section[], parent: Section) =>
+  ss.filter((c) => c.level === parent.level + 1 && parent.text.includes(c.text))
+
+/** A project's summary: verbatim lines and paragraphs of its section. */
+export function projectSummary(s: Section): string {
+  const paras = s.text.split(/\n\n+/)
+  const head = paras[0].split("\n").filter((l) => /^#{2,4}\s|^- \*\*(Slug|Status|Role):\*\*/.test(l))
+  const body = paras.slice(1).filter((p) => !/^- \*\*/.test(p) && p.trim() !== "---")
+  const first = body.find((p) => !/^\*\*/.test(p))
+  const leads = SUMMARY_LEADS.map((l) => body.find((p) => p.startsWith(l))).filter((p): p is string => !!p)
+  return [head.join("\n"), ...(first ? [first] : []), ...leads].join("\n\n")
+}
+
+export type PromptParts = {
+  /** The bio sections and short answers, whole. */
+  bio: string
+  /** A summary of each project, with the id to read it by. */
+  projects: string
+  /** The ids she can read beyond the projects: the case-study deck and his
+   *  longer answers, by topic. */
+  library: string
+}
+
+/** The parts of the document her prompt carries, folded to ASCII. */
+export function promptParts(ss: Section[] = loadSections()): PromptParts {
+  const byId = (id: string) => {
+    const s = ss.find((x) => x.id === id)
+    if (!s) throw new Error(`sections.ts: no section ${id}`)
+    return s
+  }
+  const answers = children(ss, byId(ANSWERS_ID))
+  const short = answers.filter((a) => a.text.length <= SHORT_ANSWER_CHARS)
+  const whole = [...PROMPT_WHOLE.map(byId), ...short]
+  const projects = children(ss, byId(PROJECTS_ID))
+  const wholeIds = new Set(whole.map((s) => s.id))
+  // Top-level sections not whole in the prompt, beyond the projects and the
+  // personal section's parts (listed by their own ids): the deck.
+  const others = ss.filter((s) => s.level === 2 && !wholeIds.has(s.id) && ![PROJECTS_ID, "personal"].includes(s.id))
+  const long = answers.filter((a) => !wholeIds.has(a.id))
+  return {
+    bio: foldAscii(whole.map((s) => s.text).join("\n\n")),
+    projects: foldAscii(projects.map((p) => `${projectSummary(p)}\n\n(Full section: ${p.id})`).join("\n\n")),
+    library: [...others.map((s) => s.id), ...long.map((s) => s.id)].join(", "),
+  }
+}
+
+// ── read_section ───────────────────────────────────────────────────────
+
+/** Nuance takes a text tool result of up to 24,000 characters
+ *  (@nuancelabs/js-sdk ToolOutput). Generous: every result, its footer
+ *  included, is at most this; check:avatar measures every section's. */
+export const RESULT_MAX_CHARS = 22_000
+/** Room kept for the footer that names what did not fit. */
+const FOOTER_ROOM = 2_000
+
+export type ToolResult = string | { error: { message: string } }
+
+/** The answer to one read_section call: the section's own text, folded to
+ *  ASCII, as plain text — whole when it fits, otherwise as many of its
+ *  subsections as fit, whole, and the ids of the rest. Arguments come from
+ *  the persona, so they are checked, never trusted. */
+export function readSection(args: unknown, ss: Section[] = loadSections()): ToolResult {
+  const raw = args && typeof args === "object" ? (args as { section?: unknown }).section : undefined
+  const id = typeof raw === "string" ? raw.trim().toLowerCase() : ""
+  const s = ss.find((x) => x.id === id) ?? ss.find((x) => x.id === slug(id))
+  if (!s) {
+    return { error: { message: `No section called ${id.slice(0, 80) || "(none)"}. Use an id from the list in your instructions.` } }
+  }
+  if (s.text.length <= RESULT_MAX_CHARS) return foldAscii(s.text)
+  // Too long whole: its own lead, then whole subsections while they fit,
+  // stepping into a subsection too long to fit and packing ITS parts the
+  // same way. What does not fit is named, to read by id.
+  const budget = RESULT_MAX_CHARS - FOOTER_ROOM
+  const parts: string[] = []
+  const rest: Section[] = []
+  let size = 0
+  const take = (text: string) => {
+    parts.push(text)
+    size += text.length + 2
+  }
+  const pack = (sec: Section) => {
+    const kids = children(ss, sec)
+    const lead = kids.length ? sec.text.slice(0, sec.text.indexOf(kids[0].text)).trim() : ""
+    if (!kids.length || size + lead.length + 2 > budget) return rest.push(sec)
+    take(lead)
+    for (const k of kids) {
+      if (size + k.text.length + 2 <= budget) take(k.text)
+      else pack(k)
+    }
+  }
+  pack(s)
+  const more = rest.length ? `\n\n[The rest of this section, to read by id: ${rest.map((r) => r.id).join(", ")}]` : ""
+  return foldAscii(parts.join("\n\n") + more)
 }

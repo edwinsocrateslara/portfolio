@@ -3,22 +3,29 @@
 //
 // WHAT THIS ASSERTS, each because the failure it catches would be silent:
 //
-//   1. ONE SOURCE OF TRUTH. Her prompt carries lib/edwin-context.md, whole
-//      (Edwin, 22 Dec 2026), read on the same path the chat route reads —
-//      not a copy, an export or a cache file. Checked three ways, because
-//      any one alone can be fooled:
+//   1. ONE SOURCE OF TRUTH. She knows lib/edwin-context.md, read on the
+//      same path the chat route reads — not a copy, an export or a cache
+//      file. Part of it is in her prompt and the rest she reads with
+//      read_section (Edwin, 25 Dec 2026: Nuance's prompt limit is 20,000).
+//      Checked three ways, because any one alone can be fooled:
 //        a) the path: sections.ts reads the file with the chat route's call,
-//           persona.ts builds the prompt from it, and no lookup route is left;
-//        b) the behaviour: the prompt carries the live file minus its
-//           exclusions — computed here independently — verbatim and once,
-//           and every visible heading in the file is in it;
+//           persona.ts builds the prompt from it, and the tool route and the
+//           panel's relay answer read_section from it;
+//        b) the behaviour: against the live file minus its exclusions —
+//           computed here independently — every piece of the prompt is a
+//           verbatim slice; the bio sections, Outside Work and the short
+//           answers are in it whole; every project has a summary with its
+//           impacts and its id; every other section is named by id; and
+//           every section reads back whole, under Nuance's 24,000;
 //        c) the absence of a copy: no other file in the repo carries a long
 //           run of the document's own text (the generated regions' SOURCES —
 //           voice.md, projects.ts and the like — are where those runs come
 //           from, so they are the exceptions, and lib/avatar/ is not one).
 //   2. THE PROMPT IS WHAT NUANCE WILL TAKE. Plain ASCII (non-English
-//      characters are refused with instructions_refused), under the 64,000
-//      prompt cap, tool descriptions under 2,000, instructions under 65,536.
+//      characters are refused with instructions_refused); the prompt, tool
+//      instructions and tools together under 19,000, inside the 20,000
+//      Nuance refused past; tool descriptions under 2,000. And the
+//      instructions keep the lead, depth and use-it-in-full paragraphs.
 //   4. THE REVIEWED TEXT IS FINGERPRINTED. Any change to the prompt, the tool
 //      instructions or the tools fails until APPROVED_FINGERPRINT is updated:
 //      the moment to show Edwin the new text, before a token is minted with it.
@@ -63,8 +70,12 @@ check((sectionsSrc.match(/readFileSync\(/g) ?? []).length === 1, "lib/avatar/sec
 const otherReads = [...sectionsSrc.matchAll(/["'`]([^"'`\n]+\.(?:md|json|txt))["'`]/g)].map((m) => m[1]).filter((p) => p !== "edwin-context.md")
 check(otherReads.length === 0, `sections.ts names another data file: ${otherReads.join(", ")}`)
 const personaSrc = readFileSync("lib/avatar/persona.ts", "utf8")
-check(/foldAscii\(servedDocument\(\)\)/.test(personaSrc) && /from "\.\/sections"/.test(personaSrc), "persona.ts does not build the prompt from sections.ts servedDocument()")
-check(!existsSync("app/api/avatar/tool"), "app/api/avatar/tool still exists — a lookup route with no tool to call it")
+check(/const PARTS = promptParts\(\)/.test(personaSrc) && /from "\.\/sections"/.test(personaSrc), "persona.ts does not build the prompt from sections.ts promptParts()")
+const toolRoute = existsSync("app/api/avatar/tool/route.ts") ? readFileSync("app/api/avatar/tool/route.ts", "utf8") : ""
+check(/json\(\{ output: readSection\(body\.arguments\) \}\)/.test(toolRoute), "the tool route does not answer read_section through sections.ts readSection")
+check(/if \(!avatarEnabled\(\)\) return notFound\(\)/.test(toolRoute) && /rateLimit\(`avatar-tool:/.test(toolRoute), "the tool route is not behind the flag and the rate limit")
+const panelRelay = readFileSync("components/avatar/avatar-panel.tsx", "utf8")
+check(/call\.name === "read_section"[\s\S]{0,400}fetch\("\/api\/avatar\/tool"/.test(panelRelay) && /output = \(\(await res\.json\(\)\) as \{ output: ToolOutput \}\)\.output/.test(panelRelay), "the panel does not relay read_section to /api/avatar/tool and pass its output on as it comes")
 
 // ── 1b. The behaviour ─────────────────────────────────────────────────────
 const live = sections.loadSections()
@@ -105,12 +116,75 @@ const servedFile = docLines
   .replace(/<!--[\s\S]*?-->\n?/g, "")
   .replace(/\n{3,}/g, "\n\n")
 for (const s of live) check(servedFile.includes(s.text), `section ${s.id}: not a slice of the live file (minus its exclusions)`)
-// The prompt carries the served file, folded to ASCII, verbatim and once.
+// What the prompt carries (Edwin, 25 Dec 2026), checked against the served
+// file folded to ASCII, not against promptParts' own idea of it.
 const servedFolded = persona.foldAscii(servedFile.trim())
+const P = persona.SYSTEM_PROMPT
+const once = (text) => P.split(text).length === 2
 check(servedFolded.length > 40_000, `the served document is ${servedFolded.length} chars — far less than the file; something cut it`)
-check(persona.SYSTEM_PROMPT.split(servedFolded).length === 2, "the system prompt does not carry the served document verbatim, exactly once")
-for (const t of keptHeadings) check(persona.SYSTEM_PROMPT.includes(persona.foldAscii(t)), `visible heading "${t}" is not in her prompt`)
-check(persona.SYSTEM_PROMPT.includes("### Outside Work"), "§ Outside Work is not in her prompt (the 22 Dec bug)")
+const byId = Object.fromEntries(live.map((s) => [s.id, s]))
+for (const id of sections.PROMPT_WHOLE) {
+  check(!!byId[id], `PROMPT_WHOLE names ${id}, which is not a section`)
+  if (byId[id]) check(once(persona.foldAscii(byId[id].text)), `section ${id} is not in her prompt whole, exactly once`)
+}
+check(P.includes("### Outside Work") && sections.PROMPT_WHOLE.includes("outside-work"), "§ Outside Work is not in her prompt (the 22 Dec bug)")
+check(["who-edwin-is", "work-history-chronological", "additional-roles-not-in-portfolio-case-studies", "education"].every((id) => sections.PROMPT_WHOLE.includes(id)), "a bio section left the prompt")
+const kidsOf = (parent) => live.filter((c) => c.level === parent.level + 1 && parent.text.includes(c.text))
+const answers = kidsOf(byId["in-his-own-words"])
+check(answers.length >= 30, `only ${answers.length} answers under In His Own Words`)
+const projectSecs = kidsOf(byId.projects)
+check(projectSecs.length >= 7, `only ${projectSecs.length} projects`)
+// Every project: a summary in the prompt whose every paragraph is a slice of
+// the served file, with its impacts where it has them, and its id.
+for (const p of projectSecs) {
+  const summary = persona.foldAscii(sections.projectSummary(p))
+  const paras = summary.split(/\n\n+/)
+  for (const para of paras) check(servedFolded.includes(para), `project ${p.id}: summary paragraph is not a slice of the file: ${para.slice(0, 60)}`)
+  check(once(summary), `project ${p.id}: its summary is not in her prompt, exactly once`)
+  check(paras.length >= 3 && paras[0].startsWith("### "), `project ${p.id}: its summary is ${paras.length} paragraphs, without its heading`)
+  if (/\*\*Key impacts:\*\*/.test(p.text)) check(paras.some((x) => x.startsWith("**Key impacts:**")), `project ${p.id}: its impacts are not in its summary`)
+  check(P.includes(`(Full section: ${p.id})`), `project ${p.id}: her prompt does not give the id to read it by`)
+  check(summary.length < p.text.length * 0.8, `project ${p.id}: its "summary" is most of the section`)
+}
+// Short answers whole; every longer one named by id.
+for (const a of answers) {
+  if (a.text.length <= sections.SHORT_ANSWER_CHARS) check(once(persona.foldAscii(a.text)), `short answer ${a.id} is not in her prompt whole`)
+  else {
+    check(new RegExp(`(^|[ ,])${a.id}(,|$|\\n)`, "m").test(P), `answer ${a.id} is not named in her prompt — she cannot know to read it`)
+    check(!P.includes(persona.foldAscii(a.text)), `long answer ${a.id} is in her prompt whole — over budget by design`)
+  }
+}
+check(/\bcase-study-deck-meridian-motusbank\b/.test(P), "the case-study deck is not named in her prompt")
+// Every leaf section is either in the prompt (its body) or named by id.
+for (const s of live.filter((x) => kidsOf(x).length === 0)) {
+  const body = persona.foldAscii(s.text.split("\n").slice(1).join("\n").trim())
+  check(P.includes(body) || new RegExp(`\\b${s.id}\\b`).test(P), `section ${s.id}: neither in her prompt nor named in it`)
+}
+// Every section reads back: whole when it fits; otherwise whole parts and
+// the ids of the rest. Plain text, under the cap and Nuance's 24,000, ASCII.
+const readsOf = []
+for (const s of live) {
+  const r = sections.readSection({ section: s.id })
+  readsOf.push(r)
+  check(typeof r === "string", `read_section(${s.id}) is not text: ${JSON.stringify(r).slice(0, 80)}`)
+  if (typeof r !== "string") continue
+  check(r.length <= sections.RESULT_MAX_CHARS && r.length <= 24_000, `read_section(${s.id}) is ${r.length} chars, over ${sections.RESULT_MAX_CHARS}`)
+  check(!/[^\x00-\x7f]/.test(r), `read_section(${s.id}) is not ASCII`)
+  const folded = persona.foldAscii(s.text)
+  if (folded.length <= sections.RESULT_MAX_CHARS) check(r === folded, `read_section(${s.id}) is not the section whole`)
+  else {
+    // Each part is in it whole, or named to read, or stepped into: then
+    // each of ITS parts is, the same way. Nothing is silently dropped.
+    const named = (id) => new RegExp(`read by id: [^\\]]*\\b${id}\\b`).test(r)
+    const covered = (k) => r.includes(persona.foldAscii(k.text)) || named(k.id) || (kidsOf(k).length > 0 && kidsOf(k).every(covered))
+    for (const k of kidsOf(s)) check(covered(k), `read_section(${s.id}): ${k.id} is neither in it whole, nor named to read, nor covered part by part`)
+    check(r.length >= sections.RESULT_MAX_CHARS * 0.7, `read_section(${s.id}) sends ${r.length} chars of a long section — not generous`)
+  }
+}
+check(sections.RESULT_MAX_CHARS >= 20_000 && sections.RESULT_MAX_CHARS <= 24_000, `RESULT_MAX_CHARS ${sections.RESULT_MAX_CHARS}: generous means 20,000 to Nuance's 24,000`)
+const nope = sections.readSection({ section: "../../etc/passwd" })
+check(typeof nope === "object" && /No section/.test(nope.error?.message ?? ""), "read_section answers an unknown id with something other than an error")
+check(sections.readSection({ section: "Outside Work" }) === persona.foldAscii(byId["outside-work"].text), "read_section does not find a section by its title")
 
 // ── 1c. No copy ───────────────────────────────────────────────────────────
 // Windows of the document's own prose, taken from every section that has
@@ -207,23 +281,37 @@ for (const slug of exclusions.AMELIA_EXCLUDED_SLUGS) {
 const panelSrc = readFileSync("components/avatar/avatar-panel.tsx", "utf8")
 check(/resolveLink\(/.test(panelSrc) && !/projects\.find\(/.test(panelSrc), "the panel resolves show_link targets itself instead of through lib/avatar/links.ts resolveLink")
 check(!exclusions.AMELIA_DENIED.some((re) => re.test(persona.reviewedText())), "the persona prompt or tools mention the Ideas Dashboard")
+for (const r of readsOf) {
+  const m = exclusions.AMELIA_DENIED.map((re) => (typeof r === "string" ? r.match(re) : null)).find(Boolean)
+  check(!m, `a read_section result carries "${m?.[0]}" — the Ideas Dashboard is reachable`)
+}
 
 // ── 2. What Nuance will take ──────────────────────────────────────────────
 const nonAscii = (s) => [...new Set([...s].filter((c) => c.charCodeAt(0) > 127))]
 const reviewed = persona.reviewedText()
 check(nonAscii(reviewed).length === 0, `non-ASCII in the reviewed text: ${nonAscii(reviewed).join(" ")}`)
-check(persona.SYSTEM_PROMPT.length <= 64_000, `system prompt is ${persona.SYSTEM_PROMPT.length} chars, over 64,000`)
-check(persona.TOOL_INSTRUCTIONS.length <= 65_536, "tool instructions over 65,536")
+// Nuance refused 61,508 with prompt_too_long; its limit is 20,000 (Edwin,
+// 25 Dec 2026). Whether the tool instructions and tools count against it is
+// not documented, so all three together stay under 19,000.
+check(persona.SYSTEM_PROMPT.length <= 20_000, `system prompt is ${persona.SYSTEM_PROMPT.length} chars, over 20,000`)
+const reviewedSize = persona.SYSTEM_PROMPT.length + persona.TOOL_INSTRUCTIONS.length + JSON.stringify(persona.TOOLS).length
+check(reviewedSize <= 19_000, `prompt + tool instructions + tools are ${reviewedSize} chars, over 19,000`)
+// The instructions Edwin asked to keep, and to use what comes back in full.
+check(P.includes("Lead the conversation. Do not wait to be asked."), "the lead paragraph is gone")
+check(P.includes("Give full answers.") && P.includes("A good answer is several sentences, not one line."), "the depth paragraph is gone")
+check(P.includes("When a section comes back, use it in full.") && /rather than a short summary of it/.test(P), "her prompt does not tell her to use what comes back in full")
+check(/use it in full/.test(persona.TOOL_INSTRUCTIONS) && /Use read_section/.test(persona.TOOL_INSTRUCTIONS), "the tool instructions do not say how to read, and to use it in full")
+check(/before you go into one in depth, read its full section/.test(P), "her prompt does not send her to the full section before going deep")
 for (const t of persona.TOOLS) {
   check((t.description ?? "").length <= 2_000, `tool ${t.name}: description over 2,000`)
   check(/^[A-Za-z0-9_-]{1,64}$/.test(t.name), `tool ${t.name}: name Nuance would refuse`)
   // Only the schema keywords Nuance's docs show (the pilot's rule).
   const keys = JSON.stringify(t.parameters).match(/"([a-zA-Z_]+)":/g)?.map((k) => k.slice(1, -2)) ?? []
-  const allowed = new Set(["type", "properties", "required", "target"])
+  const allowed = new Set(["type", "properties", "required", "target", "section"])
   const odd = keys.filter((k) => !allowed.has(k))
   check(odd.length === 0, `tool ${t.name}: schema keywords Nuance does not document: ${odd.join(", ")}`)
 }
-check(persona.TOOLS.map((t) => t.name).sort().join() === "show_link", "the tool list changed")
+check(persona.TOOLS.map((t) => t.name).sort().join() === "read_section,show_link", "the tool list changed")
 // Every respelling in the guide is ASCII and names a word the prompt or the
 // document actually uses (a guide entry for nothing is noise in a review).
 for (const [w, say] of persona.PRONUNCIATION) check(nonAscii(w + say).length === 0 && w.length > 0 && say.length > 0, `pronunciation entry ${w}: empty or not ASCII`)
@@ -336,6 +424,6 @@ if (problems.length) {
   process.exit(1)
 }
 console.log(
-  `check:avatar — PASS, ${ran} checks: her prompt carries lib/edwin-context.md whole (${live.length} sections, no copy in ${tracked.length} files), ` +
-    `prompt ${persona.SYSTEM_PROMPT.length} chars ASCII, fingerprint ${sha.slice(0, 12)}`
+  `check:avatar — PASS, ${ran} checks: lib/edwin-context.md in her prompt in part and every section readable whole (${live.length} sections, no copy in ${tracked.length} files), ` +
+    `prompt ${persona.SYSTEM_PROMPT.length} chars ASCII (reviewed ${reviewedSize}), fingerprint ${sha.slice(0, 12)}`
 )
