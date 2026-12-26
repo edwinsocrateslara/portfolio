@@ -22,9 +22,10 @@
 //           voice.md, projects.ts and the like — are where those runs come
 //           from, so they are the exceptions, and lib/avatar/ is not one).
 //   2. THE PROMPT IS WHAT NUANCE WILL TAKE. Plain ASCII (non-English
-//      characters are refused with instructions_refused); the prompt, tool
-//      instructions and tools together under 19,000, inside the 20,000
-//      Nuance refused past; tool descriptions under 2,000. And the
+//      characters are refused with instructions_refused), and inside each
+//      of Nuance's size limits as docs.nuancelabs.ai/limits gives them
+//      (checked live 25 Dec 2026) — the prompt 20,000, not the 64,000 its
+//      API reference shows as the field's schema maximum. And the
 //      instructions keep the lead, depth and use-it-in-full paragraphs.
 //   4. THE REVIEWED TEXT IS FINGERPRINTED. Any change to the prompt, the tool
 //      instructions or the tools fails until APPROVED_FINGERPRINT is updated:
@@ -168,7 +169,7 @@ for (const s of live) {
   readsOf.push(r)
   check(typeof r === "string", `read_section(${s.id}) is not text: ${JSON.stringify(r).slice(0, 80)}`)
   if (typeof r !== "string") continue
-  check(r.length <= sections.RESULT_MAX_CHARS && r.length <= 24_000, `read_section(${s.id}) is ${r.length} chars, over ${sections.RESULT_MAX_CHARS}`)
+  check(r.length <= sections.RESULT_MAX_CHARS && r.length <= 24_000, `read_section(${s.id}) is ${r.length} chars, over ${Math.min(sections.RESULT_MAX_CHARS, 24_000)} (Nuance's limit is 24,000)`)
   check(!/[^\x00-\x7f]/.test(r), `read_section(${s.id}) is not ASCII`)
   const folded = persona.foldAscii(s.text)
   if (folded.length <= sections.RESULT_MAX_CHARS) check(r === folded, `read_section(${s.id}) is not the section whole`)
@@ -181,7 +182,7 @@ for (const s of live) {
     check(r.length >= sections.RESULT_MAX_CHARS * 0.7, `read_section(${s.id}) sends ${r.length} chars of a long section — not generous`)
   }
 }
-check(sections.RESULT_MAX_CHARS >= 20_000 && sections.RESULT_MAX_CHARS <= 24_000, `RESULT_MAX_CHARS ${sections.RESULT_MAX_CHARS}: generous means 20,000 to Nuance's 24,000`)
+check(sections.RESULT_MAX_CHARS === 24_000, `RESULT_MAX_CHARS ${sections.RESULT_MAX_CHARS}: as generous as Nuance allows is its 24,000`)
 const nope = sections.readSection({ section: "../../etc/passwd" })
 check(typeof nope === "object" && /No section/.test(nope.error?.message ?? ""), "read_section answers an unknown id with something other than an error")
 check(sections.readSection({ section: "Outside Work" }) === persona.foldAscii(byId["outside-work"].text), "read_section does not find a section by its title")
@@ -290,12 +291,22 @@ for (const r of readsOf) {
 const nonAscii = (s) => [...new Set([...s].filter((c) => c.charCodeAt(0) > 127))]
 const reviewed = persona.reviewedText()
 check(nonAscii(reviewed).length === 0, `non-ASCII in the reviewed text: ${nonAscii(reviewed).join(" ")}`)
-// Nuance refused 61,508 with prompt_too_long; its limit is 20,000 (Edwin,
-// 25 Dec 2026). Whether the tool instructions and tools count against it is
-// not documented, so all three together stay under 19,000.
-check(persona.SYSTEM_PROMPT.length <= 20_000, `system prompt is ${persona.SYSTEM_PROMPT.length} chars, over 20,000`)
+// Nuance's size limits, as docs.nuancelabs.ai/limits gives them (checked
+// live 25 Dec 2026, after it refused 61,508 with prompt_too_long). Its API
+// reference and openapi.json still show system_prompt "Length 1 to 64000":
+// the field's schema maximum, not the limit that refuses a prompt.
+check(persona.SYSTEM_PROMPT.length <= 20_000, `system prompt is ${persona.SYSTEM_PROMPT.length} chars, over Nuance's 20,000`)
+check(persona.TOOL_INSTRUCTIONS.length <= 65_536, `tool instructions are ${persona.TOOL_INSTRUCTIONS.length} chars, over 65,536`)
+check(persona.TOOLS.length <= 16, `${persona.TOOLS.length} tools; Nuance runs 16`)
+for (const t of persona.TOOLS) {
+  check(JSON.stringify(t.parameters).length <= 16_000, `tool ${t.name}: parameters over 16,000 as compact JSON`)
+  check(JSON.stringify(t.annotations ?? {}).length <= 2_000, `tool ${t.name}: annotations over 2,000 as compact JSON`)
+}
+{
+  const copyMod = await import("../lib/avatar/copy.ts")
+  check(copyMod.OPENING_INSTRUCTION.length <= 2_000, `the opening instruction (a response.create's instructions) is ${copyMod.OPENING_INSTRUCTION.length} chars, over 2,000`)
+}
 const reviewedSize = persona.SYSTEM_PROMPT.length + persona.TOOL_INSTRUCTIONS.length + JSON.stringify(persona.TOOLS).length
-check(reviewedSize <= 19_000, `prompt + tool instructions + tools are ${reviewedSize} chars, over 19,000`)
 // The instructions Edwin asked to keep, and to use what comes back in full.
 check(P.includes("Lead the conversation. Do not wait to be asked."), "the lead paragraph is gone")
 check(P.includes("Give full answers.") && P.includes("A good answer is several sentences, not one line."), "the depth paragraph is gone")

@@ -12,9 +12,10 @@
 //     fails until APPROVED_FINGERPRINT is updated — which is the moment to
 //     show Edwin the new text, before the first mint with it.
 //
-// PART OF THE DOCUMENT IS IN HERE (Edwin, 25 Dec 2026): Nuance's real
-// prompt limit is 20,000 characters (it refused the whole document at
-// 61,508). The bio, Outside Work, his short answers and a summary of each
+// PART OF THE DOCUMENT IS IN HERE (Edwin, 25 Dec 2026): Nuance's prompt
+// limit is 20,000 characters (docs /limits; it refused the whole document
+// at 61,508 — the 64,000 in its API reference is the field's schema
+// maximum, not this limit; see sections.ts). The bio, Outside Work, his short answers and a summary of each
 // project are in the prompt — verbatim slices of lib/edwin-context.md
 // through sections.ts promptParts(), folded to ASCII; the rest she reads
 // with read_section. An edit to those parts of the document is a new

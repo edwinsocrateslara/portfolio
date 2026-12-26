@@ -147,20 +147,28 @@ context but has no way to ask for one. So it is supplied, not discovered.
     December, superseding 22 December's "whole document"). On 22 December
     the whole served document went into her prompt (61,508 characters)
     after first tests showed her shallow on looked-up fragments. Nuance
-    refused it with prompt_too_long: the real limit is 20,000, not the
-    64,000 its docs had led us to. Edwin's call, a hybrid:
+    refused it with prompt_too_long. Its limit is 20,000 (docs: /limits,
+    /configure/prompt, /errors). The 64,000 came from its API reference and
+    openapi.json, where it is the field's schema maximum (a 422 above it),
+    not the limit that refuses a prompt. We misread more than the docs
+    misled: on 22 December the prompt page already said the prompt shares a
+    length limit with the platform's own instructions and that a few
+    thousand characters is plenty, and we built to 64,000 anyway. Every
+    other Nuance number we use was then checked against the live /limits
+    page (25 December). Edwin's call, a hybrid:
     - in the prompt, verbatim: the bio sections, Outside Work, his short
       answers (300 characters or less), and each project's summary — its
       opening paragraph, key impacts, role and what was at stake;
     - behind `read_section`: every section, whole, in results of up to
-      22,000 characters (Nuance takes 24,000); a section too long for one
-      result comes as whole parts plus the ids of the rest;
+      24,000 characters — Nuance's limit for one tool result, verified on
+      /limits and in its SDK; a section too long for one result comes as
+      whole parts plus the ids of the rest;
     - her prompt tells her to read a project's full section before going
       deep, and to use what comes back in full rather than summarise it.
       Whether her earlier shallowness came from fragments or from having no
       instruction to go deep has not been tested; this tests both at once.
-    Budget: prompt 16,680 characters; with tool instructions and tools,
-    18,013 — under 20,000 even if Nuance counts all three. Consequence kept:
+    Budget: prompt 16,680 characters of Nuance's 20,000 (tool instructions,
+    551, and tools, 782, have limits of their own). Consequence kept:
     an edit to the prompted parts of `lib/edwin-context.md` is a new prompt,
     so a new Nuance review, and the build fails until the fingerprint is
     updated.

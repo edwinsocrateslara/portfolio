@@ -8,16 +8,22 @@
 // served file, and that every section is readable whole.
 //
 // A HYBRID, UNDER 20,000 (Edwin, 25 Dec 2026). From 22 Dec the whole served
-// document went in the prompt (57,567 chars, under the 64,000 the docs gave)
-// after testing showed her shallow on looked-up fragments. Nuance refused it
-// at 61,508 with prompt_too_long: the real limit is 20,000. So:
+// document went in the prompt (61,508 chars with her instructions) after
+// testing showed her shallow on looked-up fragments. Nuance refused it with
+// prompt_too_long. Its limit for system_prompt is 20,000 (docs /limits,
+// /configure/prompt, /errors). The 64,000 we built to is the field's schema
+// maximum in its API reference and openapi.json — a real bound, enforced
+// with a 422, but not the one that refuses a prompt — and on 22 Dec the
+// prompt page already warned that the prompt shares a length limit with
+// the platform's own instructions and that a few thousand characters is
+// plenty. We read past that warning. So:
 //   - IN THE PROMPT: the bio sections whole (PROMPT_WHOLE), his short
 //     answers whole (SHORT_ANSWER_CHARS), and a summary of each project made
 //     of its own opening paragraphs — enough to know what exists and to
 //     recommend it without a lookup.
 //   - BEHIND read_section: everything, each section whole. A result is up to
-//     RESULT_MAX_CHARS — generous, near Nuance's 24,000 — so a long answer
-//     arrives in one piece rather than as a fragment.
+//     RESULT_MAX_CHARS — Nuance's 24,000 — so a long answer arrives in one
+//     piece rather than as a fragment.
 //
 // MINUS WHAT IS NOT ON THE SITE. The Ideas Dashboard's blocks are cut out
 // (lib/avatar/exclusions.ts) before anything is split, prompted or read.
@@ -181,12 +187,13 @@ export function promptParts(ss: Section[] = loadSections()): PromptParts {
 
 // ── read_section ───────────────────────────────────────────────────────
 
-/** Nuance takes a text tool result of up to 24,000 characters
- *  (@nuancelabs/js-sdk ToolOutput). Generous: every result, its footer
- *  included, is at most this; check:avatar measures every section's. */
-export const RESULT_MAX_CHARS = 22_000
-/** Room kept for the footer that names what did not fit. */
-const FOOTER_ROOM = 2_000
+/** Nuance's limit on one tool result's output: 24,000 characters, an object
+ *  counted as its compact JSON (docs.nuancelabs.ai/limits, Size limits,
+ *  checked live 25 Dec 2026; the SDK's ToolOutput says the same). As
+ *  generous as that allows (Edwin, 25 Dec): every result, its footer
+ *  included, is at most this, as plain text; check:avatar measures every
+ *  section's. */
+export const RESULT_MAX_CHARS = 24_000
 
 export type ToolResult = string | { error: { message: string } }
 
@@ -204,26 +211,33 @@ export function readSection(args: unknown, ss: Section[] = loadSections()): Tool
   if (s.text.length <= RESULT_MAX_CHARS) return foldAscii(s.text)
   // Too long whole: its own lead, then whole subsections while they fit,
   // stepping into a subsection too long to fit and packing ITS parts the
-  // same way. What does not fit is named, to read by id.
-  const budget = RESULT_MAX_CHARS - FOOTER_ROOM
-  const parts: string[] = []
+  // same way. What does not fit is named, to read by id — and if naming it
+  // pushes the result over, the last whole part goes back to be named too.
+  const parts: { text: string; sec: Section | null }[] = []
   const rest: Section[] = []
   let size = 0
-  const take = (text: string) => {
-    parts.push(text)
+  const take = (text: string, sec: Section | null) => {
+    parts.push({ text, sec })
     size += text.length + 2
   }
   const pack = (sec: Section) => {
     const kids = children(ss, sec)
     const lead = kids.length ? sec.text.slice(0, sec.text.indexOf(kids[0].text)).trim() : ""
-    if (!kids.length || size + lead.length + 2 > budget) return rest.push(sec)
-    take(lead)
+    if (!kids.length || size + lead.length + 2 > RESULT_MAX_CHARS) return rest.push(sec)
+    take(lead, null)
     for (const k of kids) {
-      if (size + k.text.length + 2 <= budget) take(k.text)
+      if (size + k.text.length + 2 <= RESULT_MAX_CHARS) take(k.text, k)
       else pack(k)
     }
   }
   pack(s)
-  const more = rest.length ? `\n\n[The rest of this section, to read by id: ${rest.map((r) => r.id).join(", ")}]` : ""
-  return foldAscii(parts.join("\n\n") + more)
+  const footer = () => (rest.length ? `\n\n[The rest of this section, to read by id: ${rest.map((r) => r.id).join(", ")}]` : "")
+  const body = () => parts.map((x) => x.text).join("\n\n")
+  while (body().length + footer().length > RESULT_MAX_CHARS) {
+    const at = parts.map((x) => x.sec !== null).lastIndexOf(true)
+    if (at < 0) break
+    rest.unshift(parts.splice(at, 1)[0].sec as Section)
+  }
+  const more = footer()
+  return foldAscii(body() + more)
 }
